@@ -48,10 +48,6 @@ post_hook = 'gsettings set org.gnome.desktop.interface color-scheme prefer-light
 input_path = '~/.config/matugen/templates/hyprland-colors.lua'
 output_path = '~/.config/hypr/colors.lua'
 
-[templates.quickshell]
-input_path = '~/.config/matugen/templates/ivy-colors.json'
-output_path = '~/.config/ifori/colors.json'
-
 [templates.kitty]
 input_path = '~/.config/matugen/templates/kitty-theme.conf'
 output_path = '~/.config/kitty/current-theme.conf'

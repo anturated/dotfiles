@@ -1,7 +1,7 @@
 SCHEME="scheme-tonal-spot"
-DURATION="0.6"
 
 ALL_MONITORS=false
+THEME_ONLY=false
 IMG_ARG=""
 
 # extract args #
@@ -10,6 +10,12 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
   -a | --all)
     ALL_MONITORS=true
+    shift
+    ;;
+  # just the theme: ifori sets the wallpaper itself and runs this as its hook
+  # (wallpaper.command), and only for its theme screen
+  --theme-only)
+    THEME_ONLY=true
     shift
     ;;
   -*)
@@ -39,36 +45,46 @@ fi
 
 # set wallpaper #
 
-if $ALL_MONITORS; then
-  if [ "$CHWAL_GRAPHICAL" -eq 1 ]; then
-    awww img "$img" \
-      --transition-type any \
-      --transition-fps "$CHWAL_REFRESH" \
-      --transition-duration "$DURATION" &
+PRIMARY_INVOLVED=true
+
+if ! $THEME_ONLY; then
+  img=$(realpath "$img")
+
+  # ifori draws the wallpaper: hand it over and let it theme (selfTheme + this as its hook)
+  if command -v ifori >/dev/null 2>&1; then
+    if $ALL_MONITORS; then
+      res=$(ifori ipc call wallpaper set "$img" 2>/dev/null || true)
+    else
+      res=$(ifori ipc call wallpaper setOn "" "$img" 2>/dev/null || true)
+    fi
+    if [ "$res" = "ok" ]; then
+      exit 0
+    fi
   fi
 
-  PRIMARY_INVOLVED=true
-else
-  # get focused monitor info
-  monitor_json=$(hyprctl monitors -j | jq -r '.[] | select(.focused == true)')
-  monitor=$(echo "$monitor_json" | jq -r '.name')
-  # remove trailing monitor name if present
-  monitor_desc=$(echo "$monitor_json" | jq -r '.description' | sed 's/ ([^)]*)$//')
-
-  # set wallpaper only on that monitor
+  # ifori isn't up (first activation, a server): make sure it comes up with a wallpaper on a new
+  # install (never over one that's been picked), then theme here
   if [ "$CHWAL_GRAPHICAL" -eq 1 ]; then
-    awww img "$img" \
-      --outputs "$monitor" \
-      --transition-type any \
-      --transition-fps "$CHWAL_REFRESH" \
-      --transition-duration "$DURATION" &
+    state="${XDG_STATE_HOME:-$HOME/.local/state}/ifori/wallpaper.json"
+    if [ ! -f "$state" ]; then
+      mkdir -p "$(dirname "$state")"
+      jq -n --arg img "$img" '{last: $img, screens: {}}' >"$state"
+    fi
   fi
 
-  PRIMARY_INVOLVED=false
-  case "$CHWAL_MAIN_MONITOR" in
-  desc:*) [ "$monitor_desc" == "${CHWAL_MAIN_MONITOR#desc:}" ] && PRIMARY_INVOLVED=true ;;
-  *) [ "$monitor" == "$CHWAL_MAIN_MONITOR" ] && PRIMARY_INVOLVED=true ;;
-  esac
+  if ! $ALL_MONITORS && [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
+    # get focused monitor info
+    monitor_json=$(hyprctl monitors -j | jq -r '.[] | select(.focused == true)')
+    monitor=$(echo "$monitor_json" | jq -r '.name')
+    # remove trailing monitor name if present
+    monitor_desc=$(echo "$monitor_json" | jq -r '.description' | sed 's/ ([^)]*)$//')
+
+    PRIMARY_INVOLVED=false
+    case "$CHWAL_MAIN_MONITOR" in
+    desc:*) [ "$monitor_desc" == "${CHWAL_MAIN_MONITOR#desc:}" ] && PRIMARY_INVOLVED=true ;;
+    *) [ "$monitor" == "$CHWAL_MAIN_MONITOR" ] && PRIMARY_INVOLVED=true ;;
+    esac
+  fi
 fi
 
 # if run on primary monitor run matugen
