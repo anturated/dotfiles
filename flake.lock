@@ -7,11 +7,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796079660,
-        "narHash": "sha256-BMIkZYkYbVb/LUdk7MyGM8j/TkyprteGI58MKR/jxU0=",
+        "lastModified": 1796166062,
+        "narHash": "sha256-K0SOAAPdFdks80k4xmyH1Yc058gh/mskeqDkeh4k+gc=",
         "ref": "refs/heads/master",
-        "rev": "32839446a92f11f72f229717c47cb5697c13661d",
-        "revCount": 151,
+        "rev": "60329b8c18a4576ed89165124ea96366e8275d5a",
+        "revCount": 152,
         "type": "git",
         "url": "https://git.anturated.dev/anturated/website"
       },
@@ -86,11 +86,11 @@
         "ts-nix-numtide": "ts-nix-numtide"
       },
       "locked": {
-        "lastModified": 1796079662,
-        "narHash": "sha256-HkSIqF1W4kE8NMWiaSNPnt8NhMt/v1JPg2IcPOLge2M=",
+        "lastModified": 1796166062,
+        "narHash": "sha256-2sH+CpdrTo/VeiKne0D7oRdEE7FBrj40WFdR4emhFdo=",
         "ref": "refs/heads/master",
-        "rev": "3e8d3c9ff44d2d1d8cef9709aa5f53752aeb9b27",
-        "revCount": 205,
+        "rev": "afe3b6d8c02b9f4fd5bfbb0a07652914809229f5",
+        "revCount": 206,
         "type": "git",
         "url": "https://git.anturated.dev/anturated/newydd"
       },
@@ -121,11 +121,11 @@
     },
     "nixpkgs": {
       "locked": {
-        "lastModified": 1796020869,
-        "narHash": "sha256-jUnXp3BS27F5TjsJ9xoY1wd+FWLFX8XU2AI+4c2gSBo=",
+        "lastModified": 1796052521,
+        "narHash": "sha256-bUJQB423DC26pCIu4+DcBunRJwoyz7GZxKD/k/NKUjg=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "7687e73ff4391c39d61e37f5628756e47bfb0cdf",
+        "rev": "19160084b0cc42000496021458929aa1b5c34f81",
         "type": "github"
       },
       "original": {
