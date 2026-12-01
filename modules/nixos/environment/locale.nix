@@ -14,7 +14,7 @@ in
 
     locale = mkOption {
       type = str;
-      default = "en_US.UTF-8";
+      default = "en_GB.UTF-8";
       description = "i18n.defaultLocale shortcut";
     };
   };
