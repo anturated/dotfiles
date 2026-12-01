@@ -21,6 +21,6 @@ in
     inherit (pkgs) bluetui;
   }
   // optionalAttrs (gpu != null) {
-    nvtop = pkgs.nvtopPackages.full;
+    inherit (pkgs) nvtop;
   };
 }
