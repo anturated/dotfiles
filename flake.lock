@@ -65,11 +65,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796129315,
-        "narHash": "sha256-r2SZQzUtF6YfO1c5n3kdZrhvJ4Otq3P0MWyOQsno4tk=",
+        "lastModified": 1796142695,
+        "narHash": "sha256-m0LHgAJeZqlE0A9/66RwRAYisM04XG4X4P8hZdpfJdA=",
         "ref": "refs/heads/master",
-        "rev": "bb240885bc3fa0667d542965675a5e257954c793",
-        "revCount": 70,
+        "rev": "17b4fce13538ce19fbb10b3c47bfa1e2f8816901",
+        "revCount": 71,
         "type": "git",
         "url": "https://git.anturated.dev/anturated/ifori"
       },
