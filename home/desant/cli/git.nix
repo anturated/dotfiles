@@ -8,6 +8,8 @@
 }:
 
 let
+  inherit (lib.modules) mkIf;
+
   cfg = osConfig.ceirios.allUsers.${user}.git;
 in
 {
@@ -22,7 +24,8 @@ in
       };
 
       # git commit signing
-      signing = {
+      # FIXME: ideally this would be in modules/home-manager, i don't think anyone has their keys elsewhere
+      signing = mkIf cfg.signing {
         format = "ssh";
         key = "${config.home.homeDirectory}/.ssh/id_ed25519.pub";
         signByDefault = true;

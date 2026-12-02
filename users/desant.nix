@@ -5,6 +5,7 @@
     git = {
       name = "Desant";
       email = "desant" + "@" + "anturated" + "." + "dev";
+      signing = true;
     };
 
     ssh.settings = {
