@@ -20,13 +20,23 @@ let
     runtimeInputs = [
       pkgs.spotify
       pkgs.vivaldi
+      pkgs.curl
+      pkgs.gnugrep
+      pkgs.coreutils
     ];
 
     text = ''
-      re='^https?://open\.spotify\.com/(intl-[a-zA-Z-]+/)?(track|album|playlist|artist|episode|show|user)/([A-Za-z0-9]+)'
+      re='^https?://open\.spotify\.com/(intl-[a-zA-Z-]+/)?(track|album|playlist|artist|episode|show|user|socialsession)/([A-Za-z0-9]+)'
+      short='^https?://spotify\.link/'
 
       web=()
       for url in "$@"; do
+        # note: spotify.link is branch.io, it serves html with the real url instead of redirecting
+        if [[ $url =~ $short ]]; then
+          resolved=$(curl -fsSL --max-time 5 "$url" | grep -oE 'https://open\.spotify\.com/[^"&?]+' | head -n1) || true
+          url=''${resolved:-$url}
+        fi
+
         if [[ $url =~ $re ]]; then
           spotify "spotify:''${BASH_REMATCH[2]}:''${BASH_REMATCH[3]}" &>/dev/null &
           disown
