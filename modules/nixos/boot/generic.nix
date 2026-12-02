@@ -2,6 +2,7 @@
 
 let
   inherit (lib.options) mkOption;
+  inherit (lib.modules) mkDefault;
   inherit (lib.types) int;
 
   cfg = config.ceirios.boot;
@@ -24,7 +25,7 @@ in
       # (0 still lets you press ESC)
       inherit (cfg) timeout;
 
-      efi.canTouchEfiVariables = true;
+      efi.canTouchEfiVariables = mkDefault true;
     };
 
     # something related to boot logs (probably)

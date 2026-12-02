@@ -43,7 +43,7 @@ in
       boot.loader.grub = {
         enable = mkDefault true;
         useOSProber = true;
-        efiSupport = true;
+        efiSupport = mkDefault true;
         enableCryptodisk = mkDefault false;
         inherit (cfg.grub) device;
         theme = null;

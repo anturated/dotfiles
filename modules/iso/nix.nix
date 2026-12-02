@@ -32,10 +32,12 @@
       # fetch from a cache if we can
       substituters = [
         "https://nix-community.cachix.org" # nix-community cache
+        "https://anturated.cachix.org" # download my stuff instead of building
       ];
 
       trusted-public-keys = [
         "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
+        "anturated.cachix.org-1:UbrvoKEvUKs/wEYeefuE1hP1oOXUXpvNa6pQMzMAUZQ="
       ];
     };
   };

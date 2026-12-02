@@ -85,6 +85,31 @@ deploy-all-boot *args: (deployer-all "boot" args)
 iso image:
   nom build {{ flake }}#nixosConfigurations.{{ image }}.config.system.build.isoImage
 
+# boots an iso in qemu with a blank disk. rm the disk to start over.
+[group('sharing')]
+[no-exit-message]
+iso-test image="saeth" firmware="uefi":
+  #!/usr/bin/env bash
+  set -euo pipefail
+  iso=$(nix build -L --no-link --print-out-paths {{ flake }}#nixosConfigurations.{{ image }}.config.system.build.isoImage)
+  disk="${XDG_CACHE_HOME:-$HOME/.cache}/llin/disk.qcow2"
+  mkdir -p "$(dirname "$disk")"
+  [[ -f $disk ]] || nix shell nixpkgs#qemu -c qemu-img create -f qcow2 "$disk" 64G
+
+  bios=()
+  if [[ {{ firmware }} == uefi ]]; then
+    ovmf=$(nix build --no-link --print-out-paths nixpkgs#OVMF.fd)
+    bios=(-bios "$ovmf/FV/OVMF.fd")
+  fi
+
+  nix shell nixpkgs#qemu -c qemu-system-x86_64 \
+    -enable-kvm -cpu host -smp 4 -m 8G \
+    "${bios[@]}" \
+    -cdrom "$iso"/iso/*.iso \
+    -drive file="$disk",if=virtio \
+    -nic user,model=virtio-net-pci \
+    -vga virtio
+
 # this produces the entire system config
 [group('sharing')]
 [no-exit-message]
