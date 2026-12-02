@@ -10,6 +10,8 @@ name:
 {
   arch ? "x86_64",
   class ? "nixos",
+  # flakes using this as an input can bring their own machines
+  path ? "${self}/machines/${name}",
   modules ? [ ],
   specialArgs ? { },
   ...
@@ -46,7 +48,7 @@ evalHost {
   modules = concatLists [
     [
       # import machine settings
-      "${self}/machines/${name}/default.nix"
+      path
 
       # os/class specific
       "${self}/modules/${class}/default.nix"

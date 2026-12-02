@@ -13,6 +13,8 @@ let
     enum
     attrsOf
     str
+    path
+    either
     nullOr
     listOf
     anything
@@ -59,9 +61,12 @@ in
           { name, ... }: {
             options = {
               home = mkOption {
-                type = str;
+                type = either str path;
                 default = name;
-                description = "Which home config to use from home/";
+                description = ''
+                  Which home config to use from home/,
+                  or a path to your own (e.g. an ejected one in a flake that uses this as an input).
+                '';
                 example = "desant";
               };
 
@@ -163,6 +168,10 @@ in
                   default = null;
                   description = "Email shown in git commits. Usually your github login email.";
                 };
+
+                signing = mkEnableOption ''
+                  commit signing with ~/.ssh/id_ed25519.pub.
+                  Commits fail without that key, so only enable it if you have one'';
               };
             };
           }

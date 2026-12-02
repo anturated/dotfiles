@@ -23,7 +23,7 @@ in
     # generate config per user on our machine
     users = mapAttrs (name: user: {
       # with their chosen home
-      imports = [ ./${user.home} ];
+      imports = [ (if builtins.isPath user.home then user.home else ./${user.home}) ];
 
       # also give it the username, because.
       _module.args.user = name;

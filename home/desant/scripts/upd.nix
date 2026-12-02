@@ -15,11 +15,17 @@
 
         cd "$FLAKE"
 
-        branch=$(git branch --show-current)
-        [[ $branch == master ]] || { echo "not master" >&2; exit 1; }
+        if [[ -d .git ]]; then
+          branch=$(git branch --show-current)
+          [[ $branch == master ]] || { echo "not master" >&2; exit 1; }
 
-        echo "Pulling..."
-        git pull --rebase
+          echo "Pulling..."
+          git pull --rebase
+        else
+          # if this is used as an input, just update inputs
+          echo "Updating..."
+          nix flake update
+        fi
 
         # sudo so that fwupd doesnt fail
         sudo nixos-rebuild switch \
