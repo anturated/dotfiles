@@ -15,18 +15,27 @@ import (
 )
 
 const (
-	flakeRepo = "https://git.anturated.dev/anturated/dotfiles"
-	workDir   = "/tmp/llin"
-	mnt       = "/mnt"
+	workDir = "/tmp/llin"
+	mnt     = "/mnt"
 )
 
-var verbose bool
+var (
+	verbose     bool
+	interactive = true
+
+	// where the config comes from, generated flakes point here too
+	repoURL    = "https://git.anturated.dev/anturated/dotfiles"
+	repoBranch = "master"
+)
 
 func main() {
 	answersPath := flag.String("answers", "", "install non-interactively from an answers.json")
 	networkOnly := flag.Bool("network", false, "set up the network and quit")
 	flag.BoolVar(&verbose, "v", false, "show command output")
+	flag.StringVar(&repoURL, "repo", repoURL, "config repo, url or local path")
+	flag.StringVar(&repoBranch, "branch", repoBranch, "config branch")
 	flag.Parse()
+	interactive = *answersPath == ""
 
 	if os.Geteuid() != 0 {
 		becomeRoot()
@@ -43,9 +52,9 @@ func main() {
 	err := llin(*answersPath, *networkOnly)
 	switch {
 	case err == nil:
+		end()
 	case errors.Is(err, huh.ErrUserAborted):
-		say("Cancelled. Run llin again whenever.")
-		os.Exit(1)
+		cancelled()
 	default:
 		fail(err)
 	}
@@ -53,7 +62,7 @@ func main() {
 
 func llin(answersPath string, networkOnly bool) error {
 	section("Network")
-	if err := ensureNetwork(answersPath == ""); err != nil {
+	if err := ensureNetwork(interactive); err != nil {
 		return err
 	}
 	if networkOnly {
@@ -70,7 +79,7 @@ func llin(answersPath string, networkOnly bool) error {
 		if err != nil {
 			return err
 		}
-		return apply(a, progress{})
+		return apply(a, loadProgress())
 	}
 
 	a, prog, err := maybeResume()

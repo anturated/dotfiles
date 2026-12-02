@@ -8,13 +8,24 @@ import (
 func TestSeedRoundTrip(t *testing.T) {
 	in := &Answers{Kind: kindCustomize, Profiles: Profiles{Graphical: true, Gaming: true, Laptop: true}}
 	in.Disk.SwapGiB = 16
+	in.Disk.SwapAsked = true
 
 	var out Answers
 	if err := decodeSeed(encodeSeed(in), &out); err != nil {
 		t.Fatal(err)
 	}
-	if out.Kind != in.Kind || out.Profiles != in.Profiles || out.Disk.SwapGiB != 16 {
+	if out.Kind != in.Kind || out.Profiles != in.Profiles || out.Disk.SwapGiB != 16 || !out.Disk.SwapAsked {
 		t.Fatalf("got %+v, want %+v", out, in)
+	}
+
+	// a preset from before the swap question still asks it
+	in.Disk.SwapAsked = false
+	out = Answers{}
+	if err := decodeSeed(encodeSeed(in), &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.Disk.SwapAsked || out.Disk.SwapGiB != 0 {
+		t.Fatalf("swap shouldn't count as asked: %+v", out.Disk)
 	}
 
 	for _, bad := range []string{"", "123", "2-5", "1-abc", "1-3"} {
@@ -122,6 +133,11 @@ func TestFreeSpace(t *testing.T) {
 	if freeSpace(d) != 0 {
 		t.Error("mbr disks shouldn't get new partitions")
 	}
+
+	empty := BlockDev{LogSec: 512, Size: 64 * gib}
+	if got := freeSpace(empty); got < 63*gib {
+		t.Errorf("empty disk should be all free, got %s", human(got))
+	}
 }
 
 func TestRender(t *testing.T) {
@@ -171,5 +187,47 @@ func TestRender(t *testing.T) {
 	}
 	if !strings.Contains(files["users/default.nix"], "./ivan.nix") {
 		t.Errorf("users/default.nix:\n%s", files["users/default.nix"])
+	}
+}
+
+func TestFlakeInput(t *testing.T) {
+	defer func(u, b string) { repoURL, repoBranch = u, b }(repoURL, repoBranch)
+
+	if got := flakeInput(); got != "git+https://git.anturated.dev/anturated/dotfiles" {
+		t.Errorf("default: %s", got)
+	}
+
+	repoURL, repoBranch = "/root/dotfiles", "dev-llin"
+	if got := flakeInput(); got != "git+file:///root/dotfiles?ref=dev-llin" {
+		t.Errorf("local branch: %s", got)
+	}
+}
+
+func TestDropLines(t *testing.T) {
+	var out strings.Builder
+	d := &dropLines{out: &out, match: "DerivationReadError"}
+
+	_, _ = d.Write([]byte("\x1b[2K\x1b[1Fstatus "))
+	_, _ = d.Write([]byte("frame\n\x1b[2K\x1b[31;1mnix-output-monitor error: \x1b[0mDerivationReadError /nix/store/x.drv: nope\n"))
+	_, _ = d.Write([]byte("\x1b[31;1mnix-output-mon"))
+	_, _ = d.Write([]byte("itor error: \x1b[0mDerivationReadError /nix/store/y.drv: nope\nnext frame"))
+	d.Flush()
+
+	got := out.String()
+	if strings.Contains(got, "DerivationReadError") || strings.Contains(got, "nix-output-monitor") {
+		t.Fatalf("errors leaked through: %q", got)
+	}
+	// cursor moves in front of an error survive, the rest passes untouched
+	if got != "\x1b[2K\x1b[1Fstatus frame\n\x1b[2Knext frame" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestRootSize(t *testing.T) {
+	if got := rootSize(DiskPlan{Home: Target{Action: "none"}, RootGiB: 60}); got != "0" {
+		t.Errorf("no split should take the whole block, got %s", got)
+	}
+	if got := rootSize(DiskPlan{Home: Target{Action: "split"}, RootGiB: 60}); got != "+60G" {
+		t.Errorf("split should size the system, got %s", got)
 	}
 }

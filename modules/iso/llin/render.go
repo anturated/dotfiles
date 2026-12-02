@@ -14,7 +14,7 @@ import (
 const flakeTmpl = `{
   description = "{{.Hostname}}, a Ceirios machine";
 
-  inputs.ceirios.url = "git+{{.Repo}}";
+  inputs.ceirios.url = "{{.Input}}";
 
   outputs =
     { ceirios, ... }:
@@ -236,7 +236,7 @@ func render(a *Answers, release string) (map[string]string, error) {
 	if err := add("users/default.nix", usersTmpl, users); err != nil {
 		return nil, err
 	}
-	if err := add("flake.nix", flakeTmpl, map[string]string{"Hostname": a.Hostname, "Repo": flakeRepo}); err != nil {
+	if err := add("flake.nix", flakeTmpl, map[string]string{"Hostname": a.Hostname, "Input": flakeInput()}); err != nil {
 		return nil, err
 	}
 	if err := add("machines/"+a.Hostname+"/default.nix", machineTmpl, d); err != nil {

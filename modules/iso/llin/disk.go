@@ -61,7 +61,7 @@ func lsblk(dev ...string) ([]BlockDev, error) {
 	return res.Devices, nil
 }
 
-// disks we're allowed to install to: no usb stick we booted from, no cdroms, no loops
+// disks we're allowed to install to: no usb stick we booted from, no cdroms, no loops, no floppies
 func listDisks() ([]BlockDev, error) {
 	devs, err := lsblk()
 	if err != nil {
@@ -70,7 +70,7 @@ func listDisks() ([]BlockDev, error) {
 
 	var disks []BlockDev
 	for _, d := range devs {
-		if d.Type != "disk" || d.RO || d.Size == 0 || strings.HasPrefix(d.Name, "zram") || isInstallMedia(d) {
+		if d.Type != "disk" || d.RO || d.Size < 4*gib || strings.HasPrefix(d.Name, "zram") || isInstallMedia(d) {
 			continue
 		}
 		disks = append(disks, d)
@@ -155,6 +155,9 @@ func (d BlockDev) contents() string {
 		}
 		parts = append(parts, s)
 	}
+	if free := freeSpace(d); free >= gib {
+		parts = append(parts, human(free)+" free")
+	}
 	return "contains: " + strings.Join(parts, ", ")
 }
 
@@ -208,9 +211,29 @@ func isWindowsESP(p BlockDev) bool {
 	return win
 }
 
-// largest unpartitioned gap on a gpt disk, 1 MiB aligned
+// free space once the partitions picked for erasing are gone
+func freeSpaceWithout(d BlockDev, erased map[string]bool) int64 {
+	kept := d
+	kept.Children = nil
+	for _, c := range d.Children {
+		if !erased[c.Path] {
+			kept.Children = append(kept.Children, c)
+		}
+	}
+	return freeSpace(kept)
+}
+
+// largest unpartitioned gap on a gpt disk, 1 MiB aligned.
+// brand new disks have no partition table at all, sgdisk makes a gpt one on the first partition.
+// note: mbr disks get nothing, sgdisk would convert them and windows on mbr doesn't like that
 func freeSpace(d BlockDev) int64 {
-	if d.PTType != "gpt" || d.LogSec == 0 {
+	if d.LogSec == 0 {
+		return 0
+	}
+	if d.PTType == "" && len(d.Children) == 0 {
+		return (d.Size - 2*mib) / mib * mib
+	}
+	if d.PTType != "gpt" {
 		return 0
 	}
 
@@ -263,7 +286,13 @@ func refresh(disk string) {
 
 // creates a partition in the largest free gap, returns its path
 func createPartition(disk string, size string, typeCode string, label string) (string, error) {
-	before, _ := partitionsOf(disk)
+	// not partitionsOf, that waits for partitions and an empty disk has none
+	before := map[int]bool{}
+	if d, err := findDisk(disk); err == nil {
+		for _, c := range d.Children {
+			before[c.PartN] = true
+		}
+	}
 
 	// 0 = next free number, start at the beginning of the largest free block
 	spec := "0:0:" + size
@@ -309,42 +338,47 @@ func prepareDisk(a *Answers) (layout, error) {
 		return l, err
 	}
 
-	if err := mountAll(l); err != nil {
+	if err := spin("Mounting", func() error { return mountAll(l) }); err != nil {
 		return l, err
 	}
 
 	if a.Disk.SwapGiB > 0 {
-		say("Making a %d GiB swapfile...", a.Disk.SwapGiB)
 		swap := filepath.Join(mnt, "swap/swapfile")
-		if err := run("btrfs", "filesystem", "mkswapfile", "--size", fmt.Sprintf("%dg", a.Disk.SwapGiB), swap); err != nil {
+		err := spin(fmt.Sprintf("Making a %d GiB swapfile", a.Disk.SwapGiB), func() error {
+			if err := run("btrfs", "filesystem", "mkswapfile", "--size", fmt.Sprintf("%dg", a.Disk.SwapGiB), swap); err != nil {
+				return err
+			}
+			// helps the install itself on low ram machines
+			_ = run("swapon", swap)
+			return nil
+		})
+		if err != nil {
 			return l, err
 		}
-		// helps the install itself on low ram machines
-		_ = run("swapon", swap)
 	}
 
 	return l, nil
 }
 
 func nuke(disk string, uefi bool) (layout, error) {
-	say("Wiping %s...", disk)
-
-	d, err := findDisk(disk)
+	err := spin("Wiping "+disk, func() error {
+		d, err := findDisk(disk)
+		if err != nil {
+			return err
+		}
+		// old filesystem signatures confuse udev and mkfs later
+		for _, c := range d.Children {
+			_ = run("wipefs", "-af", c.Path)
+		}
+		if err := run("wipefs", "-af", disk); err != nil {
+			return err
+		}
+		return run("sgdisk", "--zap-all", disk)
+	})
 	if err != nil {
 		return layout{}, err
 	}
-	// old filesystem signatures confuse udev and mkfs later
-	for _, c := range d.Children {
-		_ = run("wipefs", "-af", c.Path)
-	}
-	if err := run("wipefs", "-af", disk); err != nil {
-		return layout{}, err
-	}
-	if err := run("sgdisk", "--zap-all", disk); err != nil {
-		return layout{}, err
-	}
 
-	say("Partitioning...")
 	var args []string
 	bootN, rootN := 1, 2
 	if uefi {
@@ -361,82 +395,133 @@ func nuke(disk string, uefi bool) (layout, error) {
 		}
 		bootN, rootN = 2, 3
 	}
-	if err := run("sgdisk", append(args, disk)...); err != nil {
-		return layout{}, err
-	}
-	refresh(disk)
+	var boot, root string
+	err = spin("Partitioning", func() error {
+		if err := run("sgdisk", append(args, disk)...); err != nil {
+			return err
+		}
+		refresh(disk)
 
-	parts, err := partitionsOf(disk)
+		parts, err := partitionsOf(disk)
+		if err != nil {
+			return err
+		}
+		boot, root = parts[bootN].Path, parts[rootN].Path
+		if boot == "" || root == "" {
+			return fmt.Errorf("partitions didn't show up on %s", disk)
+		}
+		return nil
+	})
 	if err != nil {
 		return layout{}, err
 	}
-	boot, root := parts[bootN].Path, parts[rootN].Path
-	if boot == "" || root == "" {
-		return layout{}, fmt.Errorf("partitions didn't show up on %s", disk)
-	}
 
-	say("Formatting...")
-	if err := run("mkfs.fat", "-F32", "-n", "BOOT", boot); err != nil {
-		return layout{}, err
-	}
-	if err := formatRoot(root); err != nil {
-		return layout{}, err
-	}
-
-	return layout{root: root, boot: boot}, nil
+	err = spin("Formatting", func() error {
+		if err := run("mkfs.fat", "-F32", "-n", "BOOT", boot); err != nil {
+			return err
+		}
+		return formatRoot(root)
+	})
+	return layout{root: root, boot: boot}, err
 }
 
 func manual(p DiskPlan) (layout, error) {
 	var l layout
-	var err error
 
-	// boot
-	switch p.Boot.Action {
-	case "use":
-		l.boot = p.Boot.Path
-	case "create":
-		say("Adding a boot partition on %s...", p.Boot.Disk)
-		if l.boot, err = createPartition(p.Boot.Disk, "+1G", "ef00", "boot"); err != nil {
-			return l, err
-		}
-		if err := run("mkfs.fat", "-F32", "-n", "BOOT", l.boot); err != nil {
+	if len(p.Erase) > 0 {
+		if err := spin("Erasing "+strings.Join(p.Erase, ", "), func() error { return erasePartitions(p.Erase) }); err != nil {
 			return l, err
 		}
 	}
 
-	// root
-	switch p.Root.Action {
-	case "format":
-		l.root = p.Root.Path
-		say("Formatting %s...", l.root)
-		_ = run("wipefs", "-af", l.root)
-		err = formatRoot(l.root)
-	case "keep":
-		l.root = p.Root.Path
-		say("Reusing %s, keeping your files...", l.root)
-		err = reuseRoot(l.root)
+	// boot goes first, the system takes whatever's left of that free space
+	var err error
+	switch p.Boot.Action {
+	case "use":
+		l.boot = p.Boot.Path
 	case "create":
-		say("Adding a root partition on %s...", p.Root.Disk)
-		if l.root, err = createPartition(p.Root.Disk, "0", "8300", "ceirios"); err == nil {
-			err = formatRoot(l.root)
-		}
+		err = spin("Adding a boot partition on "+p.Boot.Disk, func() error {
+			var err error
+			if l.boot, err = createPartition(p.Boot.Disk, "+1G", "ef00", "boot"); err != nil {
+				return err
+			}
+			return run("mkfs.fat", "-F32", "-n", "BOOT", l.boot)
+		})
 	}
 	if err != nil {
 		return l, err
 	}
 
-	// home
-	switch p.Home.Action {
-	case "format":
-		l.home, l.homeOwnFS = p.Home.Path, true
-		say("Formatting %s for /home...", l.home)
-		_ = run("wipefs", "-af", l.home)
-		err = run("mkfs.btrfs", "-f", "-L", "home", l.home)
+	switch p.Root.Action {
 	case "keep":
-		l.home, l.homeOwnFS = p.Home.Path, true
+		l.root = p.Root.Path
+		err = spin("Reusing "+l.root+", keeping your files", func() error { return reuseRoot(l.root) })
+	case "create":
+		err = spin("Adding the system partition on "+p.Root.Disk, func() error {
+			var err error
+			if l.root, err = createPartition(p.Root.Disk, rootSize(p), "8300", "ceirios"); err != nil {
+				return err
+			}
+			return formatRoot(l.root)
+		})
+	}
+	if err != nil {
+		return l, err
 	}
 
+	switch p.Home.Action {
+	case "keep":
+		l.home, l.homeOwnFS = p.Home.Path, true
+	case "format":
+		l.home, l.homeOwnFS = p.Home.Path, true
+		err = spin("Formatting "+l.home+" for /home", func() error {
+			_ = run("wipefs", "-af", l.home)
+			return run("mkfs.btrfs", "-f", "-L", "home", l.home)
+		})
+	case "create", "split":
+		l.homeOwnFS = true
+		err = spin("Adding a /home partition on "+p.Home.Disk, func() error {
+			var err error
+			if l.home, err = createPartition(p.Home.Disk, "0", "8302", "home"); err != nil {
+				return err
+			}
+			return run("mkfs.btrfs", "-f", "-L", "home", l.home)
+		})
+	}
 	return l, err
+}
+
+// deletes partitions, their space turns into free space for createPartition
+func erasePartitions(paths []string) error {
+	disks, err := listDisks()
+	if err != nil {
+		return err
+	}
+
+	byDisk := map[string][]string{}
+	for _, path := range paths {
+		found := false
+		for _, d := range disks {
+			for _, c := range d.Children {
+				if c.Path == path {
+					byDisk[d.Path] = append(byDisk[d.Path], "-d", fmt.Sprint(c.PartN))
+					found = true
+				}
+			}
+		}
+		if !found {
+			return fmt.Errorf("%s isn't there anymore", path)
+		}
+		_ = run("wipefs", "-af", path)
+	}
+
+	for disk, args := range byDisk {
+		if err := run("sgdisk", append(args, disk)...); err != nil {
+			return err
+		}
+		refresh(disk)
+	}
+	return nil
 }
 
 var subvolumes = []string{"@", "@home", "@nix", "@swap"}
@@ -455,14 +540,16 @@ func formatRoot(dev string) error {
 	})
 }
 
-// fresh @, keeps @home and @nix (no need to download the whole store again)
+// fresh @ and @swap, keeps @home and @nix (no need to download the whole store again)
 func reuseRoot(dev string) error {
 	return withTopLevel(dev, func(top string) error {
-		root := filepath.Join(top, "@")
-		if exists(root) {
-			// systemd likes to create nested subvolumes in there
-			if err := run("btrfs", "subvolume", "delete", "-R", root); err != nil {
-				return err
+		// @swap only ever holds the swapfile, an old one would block the new one (or linger with no swap)
+		// note: systemd likes to create nested subvolumes in @, hence -R
+		for _, sv := range []string{"@", "@swap"} {
+			if path := filepath.Join(top, sv); exists(path) {
+				if err := run("btrfs", "subvolume", "delete", "-R", path); err != nil {
+					return err
+				}
 			}
 		}
 		for _, sv := range subvolumes {
@@ -507,7 +594,6 @@ func btrfsSubvols(dev string) []string {
 }
 
 func mountAll(l layout) error {
-	say("Mounting...")
 
 	mounts := [][]string{
 		{"-o", "subvol=@," + btrfsOpts, l.root, mnt},
@@ -539,4 +625,12 @@ func mountAll(l layout) error {
 		}
 	}
 	return nil
+}
+
+// the whole free block, unless /home asked for a split
+func rootSize(p DiskPlan) string {
+	if p.Home.Action == "split" && p.RootGiB > 0 {
+		return fmt.Sprintf("+%dG", p.RootGiB)
+	}
+	return "0"
 }

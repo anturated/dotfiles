@@ -84,10 +84,6 @@ func run(name string, args ...string) error {
 	return cmd{name: name, args: args}.exec(nil)
 }
 
-func runShow(name string, args ...string) error {
-	return cmd{name: name, args: args, show: true}.exec(nil)
-}
-
 // output returns trimmed stdout
 func output(name string, args ...string) (string, error) {
 	var buf bytes.Buffer

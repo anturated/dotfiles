@@ -13,14 +13,35 @@ import (
 var repoDir = filepath.Join(workDir, "ceirios")
 
 func fetchFlake() error {
-	say("Grabbing the config...")
-	if exists(filepath.Join(repoDir, ".git")) {
-		if err := run("git", "-C", repoDir, "fetch", "origin"); err != nil {
-			return err
+	return spin("Grabbing the config", func() error {
+		if !exists(filepath.Join(repoDir, ".git")) {
+			return run("git", "clone", "--branch", repoBranch, repoURL, repoDir)
 		}
-		return run("git", "-C", repoDir, "reset", "--hard", "origin/master")
+
+		steps := [][]string{
+			{"remote", "set-url", "origin", repoURL},
+			{"fetch", "origin", repoBranch},
+			{"checkout", "-B", repoBranch, "FETCH_HEAD"},
+		}
+		for _, s := range steps {
+			if err := run("git", append([]string{"-C", repoDir}, s...)...); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// what generated flakes put in inputs.ceirios.url
+func flakeInput() string {
+	url := "git+" + repoURL
+	if strings.HasPrefix(repoURL, "/") {
+		url = "git+file://" + repoURL
 	}
-	return run("git", "clone", flakeRepo, repoDir)
+	if repoBranch != "master" {
+		url += "?ref=" + repoBranch
+	}
+	return url
 }
 
 // machines that have been installed before, so they have hardware.nix
@@ -52,10 +73,14 @@ func serverUsers() ([]string, error) {
 		return nil, fmt.Errorf("no machine in the config to read users from")
 	}
 
-	say("Reading users from the config...")
-	out, err := output("nix", "eval", "--json",
-		fmt.Sprintf("%s#nixosConfigurations.%s.config.ceirios.allUsers", repoDir, hosts[0]),
-		"--apply", "u: builtins.filter (n: u.${n}.ssh.authorizedKeys != [ ]) (builtins.attrNames u)")
+	var out string
+	err := spin("Reading users from the config", func() error {
+		var err error
+		out, err = output("nix", "eval", "--json",
+			fmt.Sprintf("%s#nixosConfigurations.%s.config.ceirios.allUsers", repoDir, hosts[0]),
+			"--apply", "u: builtins.filter (n: u.${n}.ssh.authorizedKeys != [ ]) (builtins.attrNames u)")
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -77,58 +102,72 @@ func flakeDir(a *Answers) string {
 	return filepath.Join(mnt, "home", a.Owner, "dev/dotfiles")
 }
 
-func setupFlake(a *Answers) error {
-	say("Setting up the config...")
-
-	if a.Kind == kindExisting {
-		owner, err := evalRaw(fmt.Sprintf("%s#nixosConfigurations.%s.config.ceirios.system.mainUser", repoDir, a.Hostname))
-		if err != nil {
-			return err
-		}
-		a.Owner = owner
-	} else {
+// existing machines know their main user, new ones are whoever we asked for
+func resolveOwner(a *Answers) error {
+	if a.Owner != "" {
+		return nil
+	}
+	if a.Kind != kindExisting {
 		a.Owner = a.owner()
-	}
-	if err := saveAnswers(a); err != nil {
-		return err
+		return nil
 	}
 
-	dir := flakeDir(a)
-	if err := prepareHome(a.Owner); err != nil {
+	owner, err := evalRaw(fmt.Sprintf("%s#nixosConfigurations.%s.config.ceirios.system.mainUser", repoDir, a.Hostname))
+	if err != nil {
 		return err
 	}
-	// leftovers from a failed attempt
-	_ = os.RemoveAll(dir)
-
-	if a.Kind == kindExisting {
-		return setupExisting(a, dir)
-	}
-	return setupNew(a, dir)
+	a.Owner = owner
+	return saveAnswers(a)
 }
 
-func setupExisting(a *Answers, dir string) error {
-	if err := run("git", "clone", repoDir, dir); err != nil {
-		return err
-	}
-	if err := run("git", "-C", dir, "remote", "set-url", "origin", flakeRepo); err != nil {
+func setupFlake(a *Answers) error {
+	var dir string
+	err := spin("Setting up the config", func() error {
+		if err := resolveOwner(a); err != nil {
+			return err
+		}
+		dir = flakeDir(a)
+		if err := prepareHome(a.Owner); err != nil {
+			return err
+		}
+		// leftovers from a failed attempt
+		_ = os.RemoveAll(dir)
+
+		if a.Kind == kindExisting {
+			return cloneExisting(dir)
+		}
+		return writeNew(a, dir)
+	})
+	if err != nil {
 		return err
 	}
 
 	hw := filepath.Join(dir, "machines", a.Hostname, "hardware.nix")
-	if hardwareMatches(hw) {
+	if a.Kind == kindExisting && hardwareMatches(hw) {
 		say("hardware.nix still matches the disks, keeping it.")
 		return nil
 	}
 
-	say("Generating hardware config...")
-	if err := writeHardware(hw); err != nil {
-		return err
-	}
-	// flakes only see tracked files
-	return run("git", "-C", dir, "add", hw)
+	return spin("Generating hardware config", func() error {
+		if err := writeHardware(hw); err != nil {
+			return err
+		}
+		if a.Kind != kindExisting {
+			return nil
+		}
+		// flakes only see tracked files
+		return run("git", "-C", dir, "add", hw)
+	})
 }
 
-func setupNew(a *Answers, dir string) error {
+func cloneExisting(dir string) error {
+	if err := run("git", "clone", repoDir, dir); err != nil {
+		return err
+	}
+	return run("git", "-C", dir, "remote", "set-url", "origin", repoURL)
+}
+
+func writeNew(a *Answers, dir string) error {
 	release, err := evalRaw("--inputs-from", repoDir, "nixpkgs#lib.trivial.release")
 	if err != nil {
 		return err
@@ -148,8 +187,8 @@ func setupNew(a *Answers, dir string) error {
 		}
 	}
 
-	say("Generating hardware config...")
-	return writeHardware(filepath.Join(dir, "machines", a.Hostname, "hardware.nix"))
+	// lock now, otherwise nix announces every input on the screen in the middle of the build
+	return run("nix", "flake", "lock", "--store", mnt, dir)
 }
 
 func writeHardware(path string) error {
@@ -199,32 +238,39 @@ func setupKeys(a *Answers) error {
 	}
 
 	if a.KeysDir != "" {
-		say("Restoring keys from %s...", a.KeysDir)
-		if err := restoreKeys(a.KeysDir, sshDir); err != nil {
+		found := false
+		err := spin("Restoring keys from "+a.KeysDir, func() error {
+			var err error
+			found, err = restoreKeys(a.KeysDir, sshDir)
 			return err
+		})
+		if err != nil {
+			return err
+		}
+		if !found {
+			warn("No ssh_host_* or key.txt in %s, making fresh keys instead", a.KeysDir)
 		}
 	}
 
-	say("Making ssh host keys...")
-	for _, k := range []struct{ typ, bits string }{{"ed25519", ""}, {"rsa", "4096"}} {
-		path := filepath.Join(sshDir, "ssh_host_"+k.typ+"_key")
-		if exists(path) {
-			continue
+	return spin("Making ssh host keys", func() error {
+		for _, k := range []struct{ typ, bits string }{{"ed25519", ""}, {"rsa", "4096"}} {
+			path := filepath.Join(sshDir, "ssh_host_"+k.typ+"_key")
+			if exists(path) {
+				continue
+			}
+			args := []string{"-q", "-t", k.typ, "-f", path, "-N", ""}
+			if k.bits != "" {
+				args = append(args, "-b", k.bits)
+			}
+			if err := run("ssh-keygen", args...); err != nil {
+				return err
+			}
 		}
-		args := []string{"-q", "-t", k.typ, "-f", path, "-N", ""}
-		if k.bits != "" {
-			args = append(args, "-b", k.bits)
-		}
-		if err := run("ssh-keygen", args...); err != nil {
-			return err
-		}
-	}
-	return nil
+		return nil
+	})
 }
 
-func restoreKeys(src, sshDir string) error {
-	found := false
-
+func restoreKeys(src, sshDir string) (found bool, err error) {
 	hostKeys, _ := filepath.Glob(filepath.Join(src, "ssh_host_*"))
 	for _, k := range hostKeys {
 		mode := os.FileMode(0o600)
@@ -232,7 +278,7 @@ func restoreKeys(src, sshDir string) error {
 			mode = 0o644
 		}
 		if err := copyFile(k, filepath.Join(sshDir, filepath.Base(k)), mode); err != nil {
-			return err
+			return found, err
 		}
 		found = true
 	}
@@ -241,18 +287,14 @@ func restoreKeys(src, sshDir string) error {
 	if age := filepath.Join(src, "key.txt"); exists(age) {
 		dst := filepath.Join(mnt, "var/lib/sops-nix/key.txt")
 		if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
-			return err
+			return found, err
 		}
 		if err := copyFile(age, dst, 0o600); err != nil {
-			return err
+			return found, err
 		}
 		found = true
 	}
-
-	if !found {
-		warn("no ssh_host_* or key.txt in %s, making fresh keys instead", src)
-	}
-	return nil
+	return found, nil
 }
 
 func copyFile(src, dst string, mode os.FileMode) error {

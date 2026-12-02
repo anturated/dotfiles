@@ -34,18 +34,24 @@ type Profiles struct {
 }
 
 type Target struct {
-	Action string `json:"action"`         // boot: use/create, root: format/keep/create, home: none/format/keep
+	Action string `json:"action"`         // boot: use/create, root: keep/create, home: none/format/keep/create
 	Path   string `json:"path,omitempty"` // existing partition
 	Disk   string `json:"disk,omitempty"` // where to create one
 }
 
 type DiskPlan struct {
-	Mode    string `json:"mode"`           // nuke or manual
-	Disk    string `json:"disk,omitempty"` // nuke target
-	Boot    Target `json:"boot"`
-	Root    Target `json:"root"`
-	Home    Target `json:"home"`
-	SwapGiB int    `json:"swap_gib"`
+	Mode    string   `json:"mode"`           // nuke or manual
+	Disk    string   `json:"disk,omitempty"` // nuke target
+	Erase   []string `json:"erase,omitempty"`
+	Boot    Target   `json:"boot"`
+	Root    Target   `json:"root"`
+	Home    Target   `json:"home"`
+	SwapGiB int      `json:"swap_gib"`
+
+	SwapAsked bool `json:"swap_asked,omitempty"`
+
+	// system size when it shares its free space with a new /home ("split")
+	RootGiB int `json:"root_gib,omitempty"`
 }
 
 type Answers struct {
@@ -73,7 +79,13 @@ type Answers struct {
 
 	// filled in during the install, whoever owns the flake
 	Owner string `json:"owner,omitempty"`
+
+	// past the profile questions, a preset number means something
+	profilesDone bool
 }
+
+// answers in progress, so a crash can still print the preset number
+var current *Answers
 
 func (a *Answers) isNew() bool {
 	return a.Kind == kindDefaults || a.Kind == kindCustomize || a.Kind == kindServer
@@ -132,6 +144,19 @@ func (p progress) mark(step string) {
 	}
 }
 
+func loadProgress() progress {
+	prog := progress{}
+	if data, err := os.ReadFile(progressFile()); err == nil {
+		_ = json.Unmarshal(data, &prog)
+	}
+
+	// the disk step only counts if it's still mounted
+	if prog["disk"] && !isMounted(mnt) {
+		return progress{}
+	}
+	return prog
+}
+
 func maybeResume() (*Answers, progress, error) {
 	if !exists(answersFile()) {
 		return nil, progress{}, nil
@@ -142,16 +167,7 @@ func maybeResume() (*Answers, progress, error) {
 		logf("ignoring old answers: %v", err)
 		return nil, progress{}, nil
 	}
-
-	prog := progress{}
-	if data, err := os.ReadFile(progressFile()); err == nil {
-		_ = json.Unmarshal(data, &prog)
-	}
-
-	// the disk step only counts if it's still mounted
-	if prog["disk"] && !isMounted(mnt) {
-		prog = progress{}
-	}
+	prog := loadProgress()
 
 	resume, err := confirm(
 		fmt.Sprintf("Found an unfinished install for %s. Continue where it stopped?", a.Hostname),
@@ -171,7 +187,7 @@ func maybeResume() (*Answers, progress, error) {
 
 // preset numbers: "<version>-<number>".
 // only choices go in, hardware is re-detected and passwords re-asked.
-// bits: 0-1 kind, 2-6 profiles, 7-14 swap GiB
+// bits: 0-1 kind, 2-6 profiles, 7-14 swap GiB, 15 swap was asked
 
 var seedKinds = []string{kindDefaults, kindCustomize, kindServer}
 
@@ -190,7 +206,10 @@ func encodeSeed(a *Answers) string {
 		}
 	}
 
-	swap := min(a.Disk.SwapGiB, 255)
+	swap := 0
+	if a.Disk.SwapAsked {
+		swap = min(a.Disk.SwapGiB, 255) | 1<<8
+	}
 	return fmt.Sprintf("%d-%d", answersVersion, kind|bits<<2|swap<<7)
 }
 
@@ -220,6 +239,7 @@ func decodeSeed(s string, a *Answers) error {
 	a.Profiles.Laptop = bits&8 != 0
 	a.Profiles.Virtualisation = bits&16 != 0
 	a.Disk.SwapGiB = n >> 7 & 0xff
+	a.Disk.SwapAsked = n>>15&1 != 0
 	return nil
 }
 
@@ -232,5 +252,9 @@ func askSeed(a *Answers) error {
 		Value(&s)); err != nil {
 		return err
 	}
-	return decodeSeed(s, a)
+	if err := decodeSeed(s, a); err != nil {
+		return err
+	}
+	picked("preset", s+" ("+kindNames[a.Kind]+")")
+	return nil
 }

@@ -79,9 +79,10 @@ func repair() error {
 		}
 	}
 
-	say("Putting the bootloader back...")
-	if err := runShow("nixos-enter", "--root", mnt, "-c",
-		"NIXOS_INSTALL_BOOTLOADER=1 /nix/var/nix/profiles/system/bin/switch-to-configuration boot"); err != nil {
+	if err := spin("Putting the bootloader back", func() error {
+		return run("nixos-enter", "--root", mnt, "-c",
+			"NIXOS_INSTALL_BOOTLOADER=1 /nix/var/nix/profiles/system/bin/switch-to-configuration boot")
+	}); err != nil {
 		return err
 	}
 

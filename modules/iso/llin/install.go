@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"os"
@@ -10,13 +11,18 @@ import (
 )
 
 func apply(a *Answers, prog progress) error {
+	section("Installing")
 	if a.isNew() {
-		box("PRESET NUMBER: "+encodeSeed(a),
-			"Write it down. If the install fails, pick",
-			"\"Enter preset number\" next time to skip the questions.")
+		warn("Preset number: %s", encodeSeed(a))
+		say("Write it down. If the install fails, pick \"Enter preset number\" next time.")
 	}
 
-	section("Installing")
+	// resumed runs skip setupFlake, which is where this usually happens
+	if prog["flake"] {
+		if err := resolveOwner(a); err != nil {
+			return err
+		}
+	}
 
 	if !prog["disk"] {
 		if _, err := prepareDisk(a); err != nil {
@@ -59,28 +65,36 @@ func install(a *Answers) error {
 		return err
 	}
 
-	system, err := filepath.EvalSymlinks(link)
+	// note: the target only exists inside /mnt, don't resolve it
+	system, err := os.Readlink(link)
 	if err != nil {
 		return err
 	}
 
-	say("Installing the bootloader and such...")
 	// root inherits the main user's password, users are immutable
-	return runShow("nixos-install", "--system", system, "--no-root-password", "--no-channel-copy")
+	return spin("Installing the bootloader", func() error {
+		return run("nixos-install", "--system", system, "--no-root-password", "--no-channel-copy")
+	})
 }
 
 // same build nixos-install does, but with nom so it doesn't look frozen
 func buildWithNom(attr, link string) error {
 	logf("$ nix build --store %s %s", mnt, attr)
 
+	// note: no --eval-store auto. nom would stop complaining about missing .drv files,
+	// but paths made during eval then need signatures to get copied into /mnt and the build dies
 	build := exec.Command("nix", "build",
 		"--store", mnt,
 		"--out-link", link,
 		"--log-format", "internal-json", "-v",
 		attr)
 
+	// nom looks for the .drv files on the live system, they're in /mnt. it copes, but yells about
+	// every single one on the same stream it draws on.
+	quiet := &dropLines{out: os.Stderr, match: "DerivationReadError"}
 	nom := exec.Command("nom", "--json")
-	nom.Stdout, nom.Stderr = os.Stdout, os.Stderr
+	nom.Stdout, nom.Stderr = os.Stdout, quiet
+	defer quiet.Flush()
 
 	pipe, err := nom.StdinPipe()
 	if err != nil {
@@ -125,7 +139,10 @@ func finish(a *Answers) error {
 				keys = append(keys, strings.TrimSpace(string(b)))
 			}
 		}
-		box("SSH HOST KEYS", keys...)
+		section("SSH host keys")
+		for _, k := range keys {
+			say("%s", k)
+		}
 	}
 
 	section("Done")
@@ -135,10 +152,80 @@ func finish(a *Answers) error {
 		say("Dual booting? Your boot menu key (F12, F8, Esc...) switches between systems.")
 	}
 
+	if !interactive {
+		return nil
+	}
 	reboot, err := confirm("Reboot now?", "", true)
 	if err != nil || !reboot {
 		return nil
 	}
 	unmountAll()
 	return run("systemctl", "reboot")
+}
+
+// passes output through as it comes, minus the nom error lines containing match.
+// whatever comes before the error on its line (cursor moves, clears) still goes out.
+type dropLines struct {
+	out   io.Writer
+	match string
+	held  []byte // a started line that might turn out to be one to drop
+}
+
+var nomError = []byte("nix-output-monitor error")
+
+func (d *dropLines) Write(p []byte) (int, error) {
+	buf := append(d.held, p...)
+	d.held = nil
+
+	for {
+		i := bytes.IndexByte(buf, '\n')
+		if i < 0 {
+			break
+		}
+		line := buf[:i+1]
+		if bytes.Contains(line, []byte(d.match)) {
+			if start := bytes.Index(line, nomError); start >= 0 {
+				// the red color code sits right before the text
+				line = bytes.TrimSuffix(line[:start], []byte(nomRed))
+			} else {
+				line = nil
+			}
+		}
+		if _, err := d.out.Write(line); err != nil {
+			return len(p), err
+		}
+		buf = buf[i+1:]
+	}
+
+	// nom's status lines don't end in a newline, those go out right away.
+	// only an error that started (or might have, cut between writes) waits for its newline.
+	hold := len(buf)
+	if i := bytes.Index(buf, nomError); i >= 0 {
+		hold = i
+		if bytes.HasSuffix(buf[:i], []byte(nomRed)) {
+			hold = i - len(nomRed)
+		}
+	} else {
+		marker := []byte(nomRed + string(nomError))
+		for k := max(0, len(buf)-len(marker)); k < len(buf); k++ {
+			if bytes.HasPrefix(marker, buf[k:]) {
+				hold = k
+				break
+			}
+		}
+	}
+
+	d.held = append([]byte(nil), buf[hold:]...)
+	_, err := d.out.Write(buf[:hold])
+	return len(p), err
+}
+
+// how nom colors its errors
+const nomRed = "\x1b[31;1m"
+
+func (d *dropLines) Flush() {
+	if len(d.held) > 0 && !bytes.Contains(d.held, []byte(d.match)) && !bytes.Contains(d.held, nomError) {
+		_, _ = d.out.Write(d.held)
+	}
+	d.held = nil
 }

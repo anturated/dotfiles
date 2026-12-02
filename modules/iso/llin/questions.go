@@ -2,11 +2,13 @@ package main
 
 import (
 	"bufio"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"regexp"
 	"sort"
 	"strconv"
@@ -18,9 +20,12 @@ import (
 
 func ask() (*Answers, error) {
 	a := &Answers{Version: answersVersion}
+	current = a
 
-	say("Looking at your hardware...")
-	a.Hardware = detectHardware()
+	_ = spin("Looking at your hardware", func() error {
+		a.Hardware = detectHardware()
+		return nil
+	})
 	say("%s", a.Hardware.describe())
 	for _, m := range a.Hardware.Monitors {
 		say("Screen: %s", m.describe())
@@ -40,7 +45,9 @@ func ask() (*Answers, error) {
 		if a.Kind == kindServer {
 			a.Profiles.Headless, a.Profiles.Server = true, true
 		}
+		picked("profiles", a.Profiles.list())
 	}
+	a.profilesDone = true
 
 	if err := askIdentity(a); err != nil {
 		return nil, err
@@ -53,7 +60,8 @@ func ask() (*Answers, error) {
 	if err := askDisk(a); err != nil {
 		return nil, err
 	}
-	if !fromSeed {
+	// presets made before the swap question don't know the answer
+	if !fromSeed || !a.Disk.SwapAsked {
 		if err := askSwap(a); err != nil {
 			return nil, err
 		}
@@ -62,19 +70,41 @@ func ask() (*Answers, error) {
 	return a, review(a)
 }
 
+var kindNames = map[string]string{
+	kindDefaults:  "Sensible defaults",
+	kindCustomize: "Customized",
+	kindServer:    "Server",
+	kindExisting:  "Existing machine from the config",
+	kindRepair:    "Repair boot",
+}
+
 func askKind(a *Answers) (fromSeed bool, err error) {
-	opts := []huh.Option[string]{
-		huh.NewOption("Sensible defaults  · everything set up, like mine", kindDefaults),
-		huh.NewOption("Customize          · pick what you want", kindCustomize),
-		huh.NewOption("Enter preset number · from a previous attempt", "seed"),
+	type item struct{ name, hint, value string }
+	items := []item{
+		{"Sensible defaults", "everything set up, like mine", kindDefaults},
+		{"Customize", "pick what you want", kindCustomize},
+		{"Enter preset number", "from a previous attempt", "seed"},
 	}
 	if len(existingHosts()) > 0 {
-		opts = append(opts, huh.NewOption("Existing machine   · it's already in the config", kindExisting))
+		items = append(items, item{"Existing machine", "", kindExisting})
 	}
-	opts = append(opts,
-		huh.NewOption("Server             · headless, ssh only", kindServer),
-		huh.NewOption("Repair boot        · Windows (or something) ate my boot menu", kindRepair),
+	items = append(items,
+		item{"Server", "", kindServer},
+		item{"Repair boot", "Windows (or something) ate my boot menu", kindRepair},
 	)
+
+	width := 0
+	for _, it := range items {
+		width = max(width, len(it.name))
+	}
+	opts := make([]huh.Option[string], 0, len(items))
+	for _, it := range items {
+		label := it.name
+		if it.hint != "" {
+			label = fmt.Sprintf("%-*s · %s", width, it.name, it.hint)
+		}
+		opts = append(opts, huh.NewOption(label, it.value))
+	}
 
 	kind, err := choose("What are we doing?",
 		fmt.Sprintf("A desktop needs about %d GiB of disk space, more is better.", recommendedGiB),
@@ -87,6 +117,7 @@ func askKind(a *Answers) (fromSeed bool, err error) {
 		return true, askSeed(a)
 	}
 	a.Kind = kind
+	picked("setup", kindNames[kind])
 	return false, nil
 }
 
@@ -116,7 +147,7 @@ func askProfile(a *Answers) error {
 		if err := form(huh.NewGroup(
 			huh.NewConfirm().
 				Title("Do you want to play games?").
-				Description("Steam, Prism Launcher, gamemode and friends").
+				Description("Steam, Minecraft, gaming optimizations").
 				Value(&p.Gaming),
 			huh.NewConfirm().
 				Title("Do you want to code?").
@@ -137,6 +168,8 @@ func askProfile(a *Answers) error {
 	case kindServer:
 		*p = Profiles{Headless: true, Server: true, QemuGuest: hw.qemuGuest()}
 	}
+
+	picked("profiles", p.list())
 	return nil
 }
 
@@ -152,19 +185,24 @@ func askExisting(a *Answers) error {
 		return err
 	}
 	a.Hostname = host
+	picked("machine", host)
 
 	restore, err := choose("SSH and age keys",
 		"Only matters if this machine decrypts secrets or others know its ssh fingerprint.",
 		huh.NewOption("Skip (I don't know what a key is)", false),
 		huh.NewOption("Restore SSH and age keys", true),
 	)
-	if err != nil || !restore {
-		a.KeysDir = ""
+	if err != nil {
 		return err
+	}
+	if !restore {
+		a.KeysDir = ""
+		picked("keys", "fresh ones")
+		return nil
 	}
 
 	a.KeysDir = "/root/keys"
-	return fields(huh.NewInput().
+	if err := fields(huh.NewInput().
 		Title("Folder with the keys").
 		Description("ssh_host_* and/or key.txt (age). scp them over or mount a USB stick.").
 		Validate(func(s string) error {
@@ -173,7 +211,11 @@ func askExisting(a *Answers) error {
 			}
 			return nil
 		}).
-		Value(&a.KeysDir))
+		Value(&a.KeysDir)); err != nil {
+		return err
+	}
+	picked("keys", "restore from "+a.KeysDir)
+	return nil
 }
 
 var usernameRe = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
@@ -240,6 +282,7 @@ func askIdentity(a *Answers) error {
 		return err
 	}
 	a.PasswordHash = hash
+	picked("user", a.Username)
 
 	if a.Hostname == "" {
 		a.Hostname = a.Username + "-pc"
@@ -261,6 +304,7 @@ func askHostname(a *Answers) error {
 		return err
 	}
 	a.Hostname = sanitizeHostname(a.Hostname)
+	picked("computer name", a.Hostname)
 	return nil
 }
 
@@ -315,6 +359,7 @@ func askServerUser(a *Answers) error {
 	if a.ServerUser, err = choose("Who logs in?", "Users from the config that have ssh keys.", opts...); err != nil {
 		return err
 	}
+	picked("user", a.ServerUser)
 
 	a.Network = staticNet
 	return askHostname(a)
@@ -383,7 +428,6 @@ func askLocale(a *Answers) error {
 			Title("Time zone").
 			Description("Guessed from your connection. Type / to search.").
 			Options(zoneOpts...).
-			Filtering(true).
 			Height(8).
 			Value(&a.TimeZone),
 	)); err != nil {
@@ -394,24 +438,64 @@ func askLocale(a *Answers) error {
 	if nonLatin[kb] {
 		a.Keyboard = "us," + kb
 	}
+	picked("keyboard", a.Keyboard)
+	picked("time zone", a.TimeZone)
 	return nil
 }
 
-// note: sends your ip to ipapi.co, nothing else. falls back to utc.
+// note: sends your ip to ipapi.co (or ipwho.is), nothing else. falls back to utc.
 func guessTimeZone() string {
-	c := http.Client{Timeout: 3 * time.Second}
-	resp, err := c.Get("https://ipapi.co/timezone")
+	sources := []struct {
+		url  string
+		json bool
+	}{
+		{"https://ipapi.co/timezone", false},
+		{"https://ipwho.is/?fields=timezone.id", true},
+	}
+
+	for _, s := range sources {
+		tz, err := fetchTimeZone(s.url, s.json)
+		if err == nil && tz != "" && exists("/etc/zoneinfo/"+tz) {
+			return tz
+		}
+		logf("time zone guess from %s: %q %v", s.url, tz, err)
+	}
+	return "UTC"
+}
+
+func fetchTimeZone(url string, isJSON bool) (string, error) {
+	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
-		return "UTC"
+		return "", err
+	}
+	// ipapi.co rate limits go's default user agent into oblivion
+	req.Header.Set("User-Agent", "llin (ceirios installer)")
+
+	c := http.Client{Timeout: 3 * time.Second}
+	resp, err := c.Do(req)
+	if err != nil {
+		return "", err
 	}
 	defer resp.Body.Close()
 
-	b, err := io.ReadAll(io.LimitReader(resp.Body, 64))
-	tz := strings.TrimSpace(string(b))
-	if err != nil || resp.StatusCode != http.StatusOK || !exists("/etc/zoneinfo/"+tz) {
-		return "UTC"
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 256))
+	if err != nil {
+		return "", err
 	}
-	return tz
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("status %d", resp.StatusCode)
+	}
+
+	if !isJSON {
+		return strings.TrimSpace(string(b)), nil
+	}
+	var res struct {
+		TimeZone struct {
+			ID string `json:"id"`
+		} `json:"timezone"`
+	}
+	err = json.Unmarshal(b, &res)
+	return res.TimeZone.ID, err
 }
 
 func timeZones() []string {
@@ -437,39 +521,93 @@ func timeZones() []string {
 }
 
 func askDisk(a *Answers) error {
-	disks, err := listDisks()
+	showDisks := true
+	for {
+		disks, err := listDisks()
+		if err != nil {
+			return err
+		}
+		if len(disks) == 0 {
+			return errors.New("no disks to install to")
+		}
+
+		if showDisks {
+			section("Disks")
+			for _, d := range disks {
+				say("%s", d.title())
+				say("  %s", greyText.Render(d.contents()))
+			}
+			showDisks = false
+		}
+
+		modes := []huh.Option[string]{
+			huh.NewOption("NUKE THE ENTIRE HARD DRIVE and install there", "nuke"),
+		}
+		if a.Hardware.UEFI {
+			modes = append(modes, huh.NewOption("PLEASE DON'T, I wanna select partitions myself", "manual"))
+		}
+		modes = append(modes, huh.NewOption("Open cfdisk (advanced)", "cfdisk"))
+
+		desc := "Dual booting with Windows? Pick the second one."
+		if !a.Hardware.UEFI {
+			desc = "Picking partitions yourself needs a UEFI machine, this one is BIOS."
+		}
+		if a.Disk.Mode, err = choose("Where do we install?", desc, modes...); err != nil {
+			return err
+		}
+
+		switch a.Disk.Mode {
+		case "nuke":
+			return askNuke(a, disks)
+		case "cfdisk":
+			if err := runCfdisk(disks); err != nil {
+				return err
+			}
+			showDisks = true
+			continue
+		}
+
+		err = askManual(a, disks)
+		var back retryable
+		if !errors.As(err, &back) {
+			return err
+		}
+		for i, l := range strings.Split(back.msg, "\n") {
+			if i == 0 {
+				warn("%s", l)
+			} else {
+				say("%s", l)
+			}
+		}
+	}
+}
+
+// a dead end in the questions: say why and go back instead of quitting
+type retryable struct{ msg string }
+
+func (r retryable) Error() string { return r.msg }
+
+// note: cfdisk writes to the disk right away, it's the one exception to "nothing before the review"
+func runCfdisk(disks []BlockDev) error {
+	opts := make([]huh.Option[string], 0, len(disks))
+	for _, d := range disks {
+		opts = append(opts, huh.NewOption(d.title(), d.Path))
+	}
+	disk, err := choose("Which disk?",
+		"cfdisk changes partitions, not what's in them: shrinking one with files on it breaks them.\n"+
+			"Changes happen as soon as you hit Write. Quit leaves the disk alone.", opts...)
 	if err != nil {
 		return err
 	}
-	if len(disks) == 0 {
-		return errors.New("no disks to install to")
-	}
 
-	section("Disks")
-	for _, d := range disks {
-		say("%s", d.title())
-		say("  %s", greyText.Render(d.contents()))
+	logf("$ cfdisk %s", disk)
+	c := exec.Command("cfdisk", disk)
+	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if err := c.Run(); err != nil {
+		warn("cfdisk exited with %v", err)
 	}
-
-	modes := []huh.Option[string]{
-		huh.NewOption("NUKE THE ENTIRE HARD DRIVE and install there", "nuke"),
-	}
-	if a.Hardware.UEFI {
-		modes = append(modes, huh.NewOption("PLEASE DON'T, I wanna select partitions myself", "manual"))
-	}
-
-	desc := "Dual booting with Windows? Pick the second one."
-	if !a.Hardware.UEFI {
-		desc = "Picking partitions yourself needs a UEFI machine, this one is BIOS."
-	}
-	if a.Disk.Mode, err = choose("Where do we install?", desc, modes...); err != nil {
-		return err
-	}
-
-	if a.Disk.Mode == "nuke" {
-		return askNuke(a, disks)
-	}
-	return askManual(a, disks)
+	refresh(disk)
+	return nil
 }
 
 func askNuke(a *Answers, disks []BlockDev) error {
@@ -482,6 +620,7 @@ func askNuke(a *Answers, disks []BlockDev) error {
 	if a.Disk.Disk, err = choose("Which disk gets wiped?", "Everything on it will be gone.", opts...); err != nil {
 		return err
 	}
+	picked("disk", "wipe "+a.Disk.Disk)
 
 	for _, d := range disks {
 		if d.Path == a.Disk.Disk && d.Size < recommendedGiB*gib {
@@ -491,73 +630,84 @@ func askNuke(a *Answers, disks []BlockDev) error {
 	return nil
 }
 
+// the system needs some room, plus a boot partition next to it
+const minSystem = 10 * gib
+
+// erase (optional) → where the system goes → boot → /home
 func askManual(a *Answers, disks []BlockDev) error {
 	p := &a.Disk
+	p.Erase = nil
+	p.Boot, p.Root, p.Home = Target{}, Target{}, Target{}
 
-	// boot
-	var bootOpts []huh.Option[Target]
-	for _, d := range disks {
-		for _, c := range d.Children {
-			if c.PartType == espGUID && c.FSType == "vfat" && !isWindowsESP(c) {
-				bootOpts = append(bootOpts, huh.NewOption("Use "+c.describe(), Target{Action: "use", Path: c.Path}))
-			}
-		}
-	}
-	for _, d := range disks {
-		if free := freeSpace(d); free >= gib {
-			bootOpts = append(bootOpts, huh.NewOption(
-				fmt.Sprintf("Add a 1 GiB boot partition on %s (%s free)", d.title(), human(free)),
-				Target{Action: "create", Disk: d.Path}))
-		}
-	}
-	if len(bootOpts) == 0 {
-		return errors.New("no room for a boot partition. Free up at least 1 GiB " +
-			"(shrink Windows in Disk Management) or pick NUKE")
-	}
-
-	var err error
-	if p.Boot, err = choose("Boot partition",
-		"Linux gets its own, Windows' one is never touched.", bootOpts...); err != nil {
+	if err := askErase(p, disks); err != nil {
 		return err
 	}
+	erased := map[string]bool{}
+	for _, e := range p.Erase {
+		erased[e] = true
+	}
 
-	// root
+	// system
 	var rootOpts []huh.Option[Target]
 	for _, d := range disks {
-		free := freeSpace(d)
-		if p.Boot.Action == "create" && p.Boot.Disk == d.Path {
-			free -= gib
+		free := freeSpaceWithout(d, erased)
+		if free < minSystem+gib {
+			continue
 		}
-		if free >= 10*gib {
-			rootOpts = append(rootOpts, huh.NewOption(
-				fmt.Sprintf("Use the free space on %s (%s)", d.title(), human(free)),
-				Target{Action: "create", Disk: d.Path}))
+		label := fmt.Sprintf("Use the free space on %s (%s)", d.title(), human(free))
+		if len(d.Children) == 0 || len(d.Children) == countErased(d, erased) {
+			label = "Use this empty disk: " + d.title()
 		}
+		rootOpts = append(rootOpts, huh.NewOption(label, Target{Action: "create", Disk: d.Path}))
 	}
 	for _, d := range disks {
 		for _, c := range d.Children {
-			if c.FSType == "btrfs" && hasSubvols(c.Path, "@", "@home") {
+			if !erased[c.Path] && c.FSType == "btrfs" && hasSubvols(c.Path, "@", "@home") {
 				rootOpts = append(rootOpts, huh.NewOption(
 					"Reinstall, keep my files: "+c.describe(),
 					Target{Action: "keep", Path: c.Path}))
 			}
 		}
 	}
-	for _, d := range disks {
-		for _, c := range d.Children {
-			if c.Path == p.Boot.Path || c.PartType == espGUID || c.PartType == biosBootGUID {
-				continue
-			}
-			rootOpts = append(rootOpts, huh.NewOption("ERASE "+c.describe(), Target{Action: "format", Path: c.Path}))
-		}
-	}
 	if len(rootOpts) == 0 {
-		return errors.New("nowhere to put the system. Free up some space or pick NUKE")
+		return retryable{fmt.Sprintf("No room for the system, it needs about %d GiB.\n"+
+			"Erase a partition to make room, or pick NUKE.", minSystem/gib)}
 	}
 
-	if p.Root, err = choose("Where does the system go?",
-		fmt.Sprintf("%d GiB recommended. /home lives here too unless you pick otherwise.", recommendedGiB),
-		rootOpts...); err != nil {
+	var err error
+	if p.Root, err = chooseOrSkip("system", "Where does Ceirios go?",
+		fmt.Sprintf("%d GiB recommended.", recommendedGiB), rootOpts...); err != nil {
+		return err
+	}
+	rootDisk := p.Root.Disk
+	if rootDisk == "" {
+		rootDisk = diskOf(disks, p.Root.Path)
+	}
+
+	// boot
+	var bootOpts []huh.Option[Target]
+	if p.Root.Action == "create" {
+		bootOpts = append(bootOpts, huh.NewOption("New 1 GiB boot partition next to the system", Target{Action: "create", Disk: rootDisk}))
+	} else {
+		for _, d := range disks {
+			if freeSpaceWithout(d, erased) >= gib {
+				bootOpts = append(bootOpts, huh.NewOption("New 1 GiB boot partition on "+d.title(), Target{Action: "create", Disk: d.Path}))
+			}
+		}
+	}
+	for _, d := range disks {
+		for _, c := range d.Children {
+			if !erased[c.Path] && c.PartType == espGUID && c.FSType == "vfat" && !isWindowsESP(c) {
+				bootOpts = append(bootOpts, huh.NewOption("Use the existing one: "+c.describe(), Target{Action: "use", Path: c.Path}))
+			}
+		}
+	}
+	if len(bootOpts) == 0 {
+		return retryable{"No room for a boot partition, it needs 1 GiB.\n" +
+			"Erase a partition to make room, or pick NUKE."}
+	}
+	if p.Boot, err = chooseOrSkip("boot", "Boot partition",
+		"Linux gets its own, Windows' one is never touched.", bootOpts...); err != nil {
 		return err
 	}
 
@@ -565,22 +715,153 @@ func askManual(a *Answers, disks []BlockDev) error {
 	homeOpts := []huh.Option[Target]{
 		huh.NewOption("Keep /home with the system (recommended)", Target{Action: "none"}),
 	}
+	// sharing the system's free space means asking how big the system gets
+	splitFree := int64(0)
+	if p.Root.Action == "create" {
+		splitFree = freeSpaceWithout(diskByPath(disks, rootDisk), erased)
+		if p.Boot.Action == "create" && p.Boot.Disk == rootDisk {
+			splitFree -= gib
+		}
+		if splitFree >= 2*minSystem {
+			homeOpts = append(homeOpts, huh.NewOption(
+				fmt.Sprintf("Split the free space: system first, /home gets the rest (%s)", human(splitFree)),
+				Target{Action: "split", Disk: rootDisk}))
+		}
+	}
+	for _, d := range disks {
+		// the system takes all of the free space on its own disk
+		if p.Root.Action == "create" && d.Path == rootDisk {
+			continue
+		}
+		free := freeSpaceWithout(d, erased)
+		if p.Boot.Action == "create" && p.Boot.Disk == d.Path {
+			free -= gib
+		}
+		if free >= minSystem {
+			homeOpts = append(homeOpts, huh.NewOption(
+				fmt.Sprintf("New /home partition in the free space on %s (%s)", d.title(), human(free)),
+				Target{Action: "create", Disk: d.Path}))
+		}
+	}
 	for _, d := range disks {
 		for _, c := range d.Children {
-			if c.Path == p.Boot.Path || c.Path == p.Root.Path || c.PartType == espGUID || c.PartType == biosBootGUID {
+			if erased[c.Path] || c.Path == p.Boot.Path || c.Path == p.Root.Path ||
+				c.PartType == espGUID || c.PartType == biosBootGUID || c.FSType == "swap" {
 				continue
 			}
-			if c.FSType != "" && c.FSType != "swap" && c.FSType != "ntfs" {
+			if c.FSType != "" && c.FSType != "ntfs" {
 				homeOpts = append(homeOpts, huh.NewOption("Use as /home, keep files: "+c.describe(), Target{Action: "keep", Path: c.Path}))
 			}
 			homeOpts = append(homeOpts, huh.NewOption("ERASE and use as /home: "+c.describe(), Target{Action: "format", Path: c.Path}))
 		}
 	}
 
-	p.Home, err = choose("Separate /home?", "For people that like their files on their own partition.", homeOpts...)
-	return err
+	if len(homeOpts) == 1 {
+		warn("No space for a separate /home")
+		say("/home and the system share a partition.")
+		p.Home = homeOpts[0].Value
+		return nil
+	}
+	p.RootGiB = 0
+	if p.Home, err = chooseOrSkip("home", "Separate /home?",
+		"For people that like their files on their own partition or disk.", homeOpts...); err != nil {
+		return err
+	}
+	if p.Home.Action == "split" {
+		return askSplit(p, splitFree)
+	}
+	return nil
 }
 
+func askSplit(p *DiskPlan, free int64) error {
+	lo, hi := int(minSystem/gib), int((free-minSystem)/gib)
+	size := strconv.Itoa(min(max(recommendedGiB, lo), hi))
+
+	if err := fields(huh.NewInput().
+		Title("How big is the system partition? (GiB)").
+		Description(fmt.Sprintf("%s to split. %d GiB recommended, /home gets everything else.", human(free), recommendedGiB)).
+		Validate(func(s string) error {
+			if n, err := strconv.Atoi(s); err != nil || n < lo || n > hi {
+				return fmt.Errorf("a number from %d to %d", lo, hi)
+			}
+			return nil
+		}).
+		Value(&size)); err != nil {
+		return err
+	}
+
+	p.RootGiB, _ = strconv.Atoi(size)
+	picked("system size", fmt.Sprintf("%d GiB, /home gets about %s", p.RootGiB, human(free-int64(p.RootGiB)*gib)))
+	return nil
+}
+
+func diskByPath(disks []BlockDev, path string) BlockDev {
+	for _, d := range disks {
+		if d.Path == path {
+			return d
+		}
+	}
+	return BlockDev{}
+}
+
+func askErase(p *DiskPlan, disks []BlockDev) error {
+	var opts []huh.Option[string]
+	for _, d := range disks {
+		// note: sgdisk would turn an mbr disk into gpt, those only get nuked
+		if d.PTType != "gpt" {
+			continue
+		}
+		win := hasWindows(d)
+		for _, c := range d.Children {
+			if isWindowsESP(c) || c.PartType == biosBootGUID {
+				continue
+			}
+			label := c.describe()
+			if c.FSType == "ntfs" && win {
+				label += " (Windows!)"
+			}
+			opts = append(opts, huh.NewOption(label, c.Path))
+		}
+	}
+	if len(opts) == 0 {
+		return nil
+	}
+
+	if err := fields(huh.NewMultiSelect[string]().
+		Title("Erase anything first?").
+		Description("Picked partitions get deleted, their space goes to Ceirios. Pick nothing to keep everything.\n" +
+			"space picks, enter continues").
+		Options(opts...).
+		Value(&p.Erase)); err != nil {
+		return err
+	}
+
+	if len(p.Erase) > 0 {
+		picked("erase", strings.Join(p.Erase, ", "))
+	}
+	return nil
+}
+
+func countErased(d BlockDev, erased map[string]bool) int {
+	n := 0
+	for _, c := range d.Children {
+		if erased[c.Path] {
+			n++
+		}
+	}
+	return n
+}
+
+func diskOf(disks []BlockDev, part string) string {
+	for _, d := range disks {
+		for _, c := range d.Children {
+			if c.Path == part {
+				return d.Path
+			}
+		}
+	}
+	return ""
+}
 func hasSubvols(dev string, want ...string) bool {
 	have := map[string]bool{}
 	for _, s := range btrfsSubvols(dev) {
@@ -631,12 +912,22 @@ func askSwap(a *Answers) error {
 		}
 		a.Disk.SwapGiB, _ = strconv.Atoi(size)
 	}
+
+	a.Disk.SwapAsked = true
+	if a.Disk.SwapGiB > 0 {
+		picked("swap", fmt.Sprintf("%d GiB", a.Disk.SwapGiB))
+	} else {
+		picked("swap", "none")
+	}
 	return nil
 }
 
 func review(a *Answers) error {
 	for {
-		box("Review", summary(a)...)
+		section("Review")
+		for _, l := range summary(a) {
+			say("%s", l)
+		}
 
 		choice, err := choose("Look right?", "Nothing has been touched yet.",
 			huh.NewOption("Install", "install"),
@@ -653,7 +944,7 @@ func review(a *Answers) error {
 
 		case "install":
 			if erased := erasing(a); len(erased) > 0 {
-				ok, err := confirm("Last chance. Erase "+strings.Join(erased, ", ")+"?", "This can't be undone.", false)
+				ok, err := confirm("Last chance. Erase this?", strings.Join(erased, "\n")+"\n\nThis can't be undone.", false)
 				if err != nil {
 					return err
 				}
@@ -664,6 +955,7 @@ func review(a *Answers) error {
 			return saveAnswers(a)
 
 		case "change":
+			section("Changes")
 			if err := change(a); err != nil {
 				return err
 			}
@@ -726,29 +1018,42 @@ func change(a *Answers) error {
 	return nil
 }
 
+// what's about to be gone, the way a human would recognize it
 func erasing(a *Answers) []string {
-	var out []string
 	if a.Disk.Mode == "nuke" {
-		return []string{"ALL of " + a.Disk.Disk}
+		if d, err := findDisk(a.Disk.Disk); err == nil {
+			return []string{"EVERYTHING on " + d.title(), d.contents()}
+		}
+		return []string{"EVERYTHING on " + a.Disk.Disk}
 	}
-	if a.Disk.Root.Action == "format" {
-		out = append(out, a.Disk.Root.Path)
-	}
+
+	paths := append([]string(nil), a.Disk.Erase...)
 	if a.Disk.Home.Action == "format" {
-		out = append(out, a.Disk.Home.Path)
+		paths = append(paths, a.Disk.Home.Path)
+	}
+
+	disks, _ := listDisks()
+	var out []string
+	for _, path := range paths {
+		label := path
+		for _, d := range disks {
+			for _, c := range d.Children {
+				if c.Path != path {
+					continue
+				}
+				label = c.describe()
+				if c.FSType == "ntfs" && hasWindows(d) {
+					label += " (Windows!)"
+				}
+			}
+		}
+		out = append(out, label)
 	}
 	return out
 }
 
 func summary(a *Answers) []string {
-	kinds := map[string]string{
-		kindDefaults:  "Sensible defaults",
-		kindCustomize: "Customized",
-		kindServer:    "Server",
-		kindExisting:  "Existing machine from the config",
-	}
-
-	lines := []string{"Setup:    " + kinds[a.Kind]}
+	lines := []string{"Setup:    " + kindNames[a.Kind]}
 	if a.Kind != kindExisting {
 		lines = append(lines, "Profiles: "+a.Profiles.list())
 	}
@@ -812,19 +1117,24 @@ func diskSummary(a *Answers) []string {
 	}
 
 	var lines []string
+	if len(p.Erase) > 0 {
+		lines = append(lines, "Erase:    "+strings.Join(p.Erase, ", "))
+	}
+	switch p.Root.Action {
+	case "keep":
+		lines = append(lines, "System:   reinstall on "+p.Root.Path+", keep files")
+	case "create":
+		if p.Home.Action == "split" {
+			lines = append(lines, fmt.Sprintf("System:   %d GiB of the free space on %s", p.RootGiB, p.Root.Disk))
+		} else {
+			lines = append(lines, "System:   free space on "+p.Root.Disk)
+		}
+	}
 	switch p.Boot.Action {
 	case "use":
 		lines = append(lines, "Boot:     use "+p.Boot.Path)
 	case "create":
 		lines = append(lines, "Boot:     new 1 GiB partition on "+p.Boot.Disk)
-	}
-	switch p.Root.Action {
-	case "format":
-		lines = append(lines, "System:   ERASE "+p.Root.Path)
-	case "keep":
-		lines = append(lines, "System:   reinstall on "+p.Root.Path+", keep files")
-	case "create":
-		lines = append(lines, "System:   free space on "+p.Root.Disk)
 	}
 	switch p.Home.Action {
 	case "none":
@@ -833,6 +1143,10 @@ func diskSummary(a *Answers) []string {
 		lines = append(lines, "Home:     "+p.Home.Path+", keep files")
 	case "format":
 		lines = append(lines, "Home:     ERASE "+p.Home.Path)
+	case "create":
+		lines = append(lines, "Home:     new partition on "+p.Home.Disk)
+	case "split":
+		lines = append(lines, "Home:     the rest of the free space on "+p.Home.Disk)
 	}
 	return lines
 }
