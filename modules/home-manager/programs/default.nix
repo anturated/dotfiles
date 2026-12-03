@@ -4,6 +4,7 @@
 {
   imports = [
     ./defaults.nix
+    ./git.nix
     ./gpg-agent.nix
   ];
 }
