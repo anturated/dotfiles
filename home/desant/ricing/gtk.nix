@@ -61,8 +61,16 @@ in
         };
 
         # this should get it to load matugen colors
+        # note: newer libadwaita (gnome 51 flatpak runtime) only takes the accent from these
+        # variables, @define-color accent_* alone leaves it blue
         extraCss = ''
           @import 'colors.css';
+
+          :root {
+            --accent-color: @accent_color;
+            --accent-bg-color: @accent_bg_color;
+            --accent-fg-color: @accent_fg_color;
+          }
         '';
       };
 
