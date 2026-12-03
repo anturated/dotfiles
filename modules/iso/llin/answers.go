@@ -31,6 +31,10 @@ type Profiles struct {
 	QemuGuest      bool `json:"qemuGuest"`
 	Headless       bool `json:"headless"`
 	Server         bool `json:"server"`
+	AppStore       bool `json:"appStore"`
+
+	// not a profile, ceirios.system.security.binaries. asked next to the app store.
+	Binaries bool `json:"binaries,omitempty"`
 }
 
 type Target struct {
@@ -187,7 +191,8 @@ func maybeResume() (*Answers, progress, error) {
 
 // preset numbers: "<version>-<number>".
 // only choices go in, hardware is re-detected and passwords re-asked.
-// bits: 0-1 kind, 2-6 profiles, 7-14 swap GiB, 15 swap was asked
+// bits: 0-1 kind, 2-6 profiles, 7-14 swap GiB, 15 swap was asked, 16 app store, 17 binaries.
+// new stuff only ever goes on the end, so old numbers keep working
 
 var seedKinds = []string{kindDefaults, kindCustomize, kindServer}
 
@@ -210,7 +215,14 @@ func encodeSeed(a *Answers) string {
 	if a.Disk.SwapAsked {
 		swap = min(a.Disk.SwapGiB, 255) | 1<<8
 	}
-	return fmt.Sprintf("%d-%d", answersVersion, kind|bits<<2|swap<<7)
+	extras := 0
+	if a.Profiles.AppStore {
+		extras |= 1
+	}
+	if a.Profiles.Binaries {
+		extras |= 2
+	}
+	return fmt.Sprintf("%d-%d", answersVersion, kind|bits<<2|swap<<7|extras<<16)
 }
 
 func decodeSeed(s string, a *Answers) error {
@@ -240,6 +252,8 @@ func decodeSeed(s string, a *Answers) error {
 	a.Profiles.Virtualisation = bits&16 != 0
 	a.Disk.SwapGiB = n >> 7 & 0xff
 	a.Disk.SwapAsked = n>>15&1 != 0
+	a.Profiles.AppStore = n>>16&1 != 0
+	a.Profiles.Binaries = n>>17&1 != 0
 	return nil
 }
 

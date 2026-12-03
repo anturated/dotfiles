@@ -6,7 +6,7 @@ import (
 )
 
 func TestSeedRoundTrip(t *testing.T) {
-	in := &Answers{Kind: kindCustomize, Profiles: Profiles{Graphical: true, Gaming: true, Laptop: true}}
+	in := &Answers{Kind: kindCustomize, Profiles: Profiles{Graphical: true, Gaming: true, Laptop: true, AppStore: true, Binaries: true}}
 	in.Disk.SwapGiB = 16
 	in.Disk.SwapAsked = true
 
@@ -229,5 +229,35 @@ func TestRootSize(t *testing.T) {
 	}
 	if got := rootSize(DiskPlan{Home: Target{Action: "split"}, RootGiB: 60}); got != "+60G" {
 		t.Errorf("split should size the system, got %s", got)
+	}
+}
+
+func TestOldSeedStillWorks(t *testing.T) {
+	// 1-33285 came out of llin before the app store existed
+	var a Answers
+	if err := decodeSeed("1-33285", &a); err != nil {
+		t.Fatal(err)
+	}
+	if a.Profiles.AppStore || a.Profiles.Binaries || !a.Disk.SwapAsked {
+		t.Fatalf("old preset decoded wrong: %+v", a)
+	}
+}
+
+func TestRenderExtras(t *testing.T) {
+	a := &Answers{
+		Kind: kindCustomize, Hostname: "x", Username: "x", PasswordHash: "h",
+		Profiles: Profiles{Graphical: true, AppStore: true, Binaries: true},
+		Hardware: Hardware{UEFI: true},
+		Disk:     DiskPlan{Mode: "nuke"},
+	}
+	files, err := render(a, "27.05")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := files["machines/x/default.nix"]
+	for _, want := range []string{"appStore.enable = true;", "security.binaries.enable = true;"} {
+		if !strings.Contains(m, want) {
+			t.Errorf("missing %q:\n%s", want, m)
+		}
 	}
 }

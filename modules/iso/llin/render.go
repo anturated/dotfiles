@@ -123,6 +123,11 @@ const machineTmpl = `{ ... }:
       timeZone = "{{.TimeZone}}";
 {{- end}}
       flakeDir = "/home/{{.User}}/dev/dotfiles";
+{{- if .Binaries}}
+
+      # appimages and downloaded binaries
+      security.binaries.enable = true;
+{{- end}}
     };
   };
 {{- if .Grub}}
@@ -173,6 +178,7 @@ type machineData struct {
 	Release  string
 	Swap     bool
 	OwnHome  bool
+	Binaries bool
 }
 
 var tmplFuncs = template.FuncMap{
@@ -189,6 +195,7 @@ func render(a *Answers, release string) (map[string]string, error) {
 	d := machineData{
 		Hardware: a.Hardware,
 		Profiles: a.Profiles.names(),
+		Binaries: a.Profiles.Binaries,
 		Keyboard: a.Keyboard,
 		TimeZone: a.TimeZone,
 		Network:  a.Network,
@@ -260,6 +267,7 @@ func (p Profiles) names() []string {
 		{p.Virtualisation, "virtualisation"},
 		{p.QemuGuest, "qemuGuest"},
 		{p.Server, "server"},
+		{p.AppStore, "appStore"},
 	} {
 		if x.on {
 			on = append(on, x.name)

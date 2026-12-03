@@ -161,6 +161,14 @@ func askProfile(a *Answers) error {
 				Title("Is this a laptop?").
 				Description("Battery and power tweaks. We guessed already.").
 				Value(&p.Laptop),
+			huh.NewConfirm().
+				Title("Want an app store?").
+				Description("Install apps by clicking, like on a phone. Discord, OBS and friends.").
+				Value(&p.AppStore),
+			huh.NewConfirm().
+				Title("Run programs downloaded from websites?").
+				Description("AppImages and such. Most things install better the normal way, so usually no.").
+				Value(&p.Binaries),
 		)); err != nil {
 			return err
 		}
@@ -752,7 +760,11 @@ func askManual(a *Answers, disks []BlockDev) error {
 			if c.FSType != "" && c.FSType != "ntfs" {
 				homeOpts = append(homeOpts, huh.NewOption("Use as /home, keep files: "+c.describe(), Target{Action: "keep", Path: c.Path}))
 			}
-			homeOpts = append(homeOpts, huh.NewOption("ERASE and use as /home: "+c.describe(), Target{Action: "format", Path: c.Path}))
+			label := "ERASE and use as /home: " + c.describe()
+			if c.FSType == "" {
+				label = "Use as /home (empty, gets formatted): " + c.describe()
+			}
+			homeOpts = append(homeOpts, huh.NewOption(label, Target{Action: "format", Path: c.Path}))
 		}
 	}
 
