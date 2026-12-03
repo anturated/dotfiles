@@ -102,12 +102,13 @@ iso-test image="saeth" firmware="uefi":
     bios=(-bios "$ovmf/FV/OVMF.fd")
   fi
 
+  echo "ssh -p 2222 root@localhost to get in without the window"
   nix shell nixpkgs#qemu -c qemu-system-x86_64 \
     -enable-kvm -cpu host -smp 4 -m 8G \
     "${bios[@]}" \
     -cdrom "$iso"/iso/*.iso \
     -drive file="$disk",if=virtio \
-    -nic user,model=virtio-net-pci \
+    -nic user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:2222-:22 \
     -vga virtio
 
 # this produces the entire system config
