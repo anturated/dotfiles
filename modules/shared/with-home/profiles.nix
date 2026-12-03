@@ -30,5 +30,9 @@ in
     qemuGuest.enable = mkEnableOption "QEMU guest optimizations";
 
     server.enable = mkEnableOption "server stuff (optimize Grub and whatnot)";
+
+    appStore.enable = mkEnableOption ''
+      an app store for people that don't want to touch nix
+      (flatpak, flathub and bazaar, themed like the rest)'';
   };
 }

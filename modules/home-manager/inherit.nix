@@ -9,6 +9,7 @@
       workstation
       laptop
       gaming
+      appStore
       ;
   };
 }
