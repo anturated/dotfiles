@@ -33,7 +33,7 @@ in
       ];
 
       text = ''
-        CHWAL_GRAPHICAL=${if graphical.enable && hasMonitors then "1" else "0"}
+        CHWAL_GRAPHICAL=${if graphical.enable then "1" else "0"}
         CHWAL_MAIN_MONITOR="${hardware.monitors.${mainMonitor}.selector or mainMonitor}"
       ''
       + builtins.readFile ./chwal.sh;
