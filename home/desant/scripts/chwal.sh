@@ -13,7 +13,7 @@ while [[ $# -gt 0 ]]; do
     shift
     ;;
   # just the theme: ifori sets the wallpaper itself and runs this as its hook
-  # (wallpaper.command), and only for its theme screen
+  # (wallpaper.hook), and only for its theme screen
   --theme-only)
     THEME_ONLY=true
     shift
