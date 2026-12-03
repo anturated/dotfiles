@@ -73,6 +73,7 @@ in
           "libvirtd"
           "kvm"
           "cloudflared"
+          "gamemode"
         ];
       })
     ]
