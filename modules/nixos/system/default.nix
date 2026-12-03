@@ -2,6 +2,7 @@
 
 {
   imports = [
+    ./branding.nix
     ./earlyoom.nix
     ./gnome.nix
     ./greetd.nix
