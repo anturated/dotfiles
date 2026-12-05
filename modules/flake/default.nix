@@ -47,6 +47,8 @@ in
     };
   });
 
+  checks.x86_64-linux = import ./checks.nix { inherit lib self; };
+
   devShells = forAllSystems (pkgs: {
     default = pkgs.callPackage ./shell.nix { };
   });
