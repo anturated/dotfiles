@@ -11,6 +11,7 @@
     ./console.nix
     ./fixes.nix
     ./image.nix
+    ./llin/tty.nix
     ./networking.nix
     ./nix.nix
     ./nixpkgs.nix

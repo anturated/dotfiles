@@ -11,5 +11,6 @@
     ./revision.nix
     ./secrets.nix
     ./inherit.nix
+    ./live.nix
   ];
 }

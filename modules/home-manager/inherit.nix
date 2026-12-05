@@ -10,6 +10,7 @@
       laptop
       gaming
       appStore
+      live
       ;
   };
 }
