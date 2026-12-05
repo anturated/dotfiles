@@ -34,5 +34,9 @@ in
     appStore.enable = mkEnableOption ''
       an app store for people that don't want to touch nix
       (flatpak, flathub and bazaar, themed like the rest)'';
+
+    live.enable = mkEnableOption ''
+      for live ISOs
+      (skips the heavy personal apps, opens the installer on login)'';
   };
 }

@@ -58,7 +58,6 @@ in
         "omfs" # Optimized MPEG Filesystem
         "qnx4" # extent-based file system used by the QNX4 and QNX6 OSes
         "qnx6" # ^
-        "squashfs" # compressed read-only file system (used by live CDs)
         "sysv" # implements all of Xenix FS, SystemV/386 FS and Coherent FS.
         "udf" # https://docs.kernel.org/5.15/filesystems/udf.html
         "vivid" # Virtual Video Test Driver (unnecessary)
@@ -89,6 +88,9 @@ in
         "bluetooth"
         "btusb" # bluetooth dongles
       ])
+
+      # compressed read-only file system, syllwr boots from one
+      (optionals (!config.ceirios.profiles.live.enable) [ "squashfs" ])
     ];
   };
 }

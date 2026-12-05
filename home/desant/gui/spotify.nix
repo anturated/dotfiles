@@ -8,7 +8,7 @@
 let
   inherit (lib.modules) mkIf mkForce;
   inherit (lib.meta) getExe;
-  inherit (config.ceirios.profiles) graphical;
+  inherit (config.ceirios.profiles) graphical live;
 
   # spicetifyPkgs = inputs'.spicetify.legacyPackages;
 
@@ -54,7 +54,7 @@ in
 {
   # imports = [ inputs.spicetify.homeManagerModules.spicetify ];
 
-  config = mkIf graphical.enable {
+  config = mkIf (graphical.enable && !live.enable) {
 
     # this installs spotify too probably
     # programs.spicetify = {

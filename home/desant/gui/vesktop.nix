@@ -1,11 +1,11 @@
 { config, lib, ... }:
 
 let
-  inherit (config.ceirios.profiles) graphical;
+  inherit (config.ceirios.profiles) graphical live;
   inherit (lib.modules) mkIf;
 in
 {
-  config = mkIf graphical.enable {
+  config = mkIf (graphical.enable && !live.enable) {
 
     programs.vesktop = {
       enable = true;
