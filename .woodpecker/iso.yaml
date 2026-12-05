@@ -1,6 +1,7 @@
 when:
   - event: cron
     cron: iso
+  - event: manual
 
 # TODO: try parallel html connections here and in check... and update
 
