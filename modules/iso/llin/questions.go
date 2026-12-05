@@ -22,7 +22,7 @@ func ask() (*Answers, error) {
 	a := &Answers{Version: answersVersion}
 	current = a
 
-	_ = spin("Looking at your hardware", func() error {
+	_ = spin("Checking hardware", func() error {
 		a.Hardware = detectHardware()
 		return nil
 	})
@@ -71,26 +71,26 @@ func ask() (*Answers, error) {
 }
 
 var kindNames = map[string]string{
-	kindDefaults:  "Sensible defaults",
+	kindDefaults:  "Desant's defaults",
 	kindCustomize: "Customized",
 	kindServer:    "Server",
-	kindExisting:  "Existing machine from the config",
+	kindExisting:  "Children are born worshipping unknown gods",
 	kindRepair:    "Repair boot",
 }
 
 func askKind(a *Answers) (fromSeed bool, err error) {
 	type item struct{ name, hint, value string }
 	items := []item{
-		{"Sensible defaults", "everything set up, like mine", kindDefaults},
-		{"Customize", "pick what you want", kindCustomize},
-		{"Enter preset number", "from a previous attempt", "seed"},
+		{"Customized install", "choose what you need (Recommended)", kindCustomize},
+		{"Desant's defaults", "coding and gaming", kindDefaults},
+		{"Enter preset number", "restore previous attempt", "seed"},
 	}
 	if len(existingHosts()) > 0 {
-		items = append(items, item{"Existing machine", "", kindExisting})
+		items = append(items, item{"Existing machine", "don't pick this", kindExisting})
 	}
 	items = append(items,
-		item{"Server", "", kindServer},
-		item{"Repair boot", "Windows (or something) ate my boot menu", kindRepair},
+		item{"Server", "no", kindServer},
+		item{"Repair boot", "Something ate my boot menu", kindRepair},
 	)
 
 	width := 0
@@ -107,7 +107,7 @@ func askKind(a *Answers) (fromSeed bool, err error) {
 	}
 
 	kind, err := choose("What are we doing?",
-		fmt.Sprintf("A desktop needs about %d GiB of disk space, more is better.", recommendedGiB),
+		fmt.Sprintf("I recommend giving Ceirios at least %d GiB of disk space.", recommendedGiB),
 		opts...)
 	if err != nil {
 		return false, err
@@ -146,28 +146,28 @@ func askProfile(a *Answers) error {
 
 		if err := form(huh.NewGroup(
 			huh.NewConfirm().
-				Title("Do you want to play games?").
-				Description("Steam, Minecraft, gaming optimizations").
+				Title("Install Steam, Minecraft, and optimize for gaming?").
+				Description("Games. Unlimited games. But no games.").
 				Value(&p.Gaming),
 			huh.NewConfirm().
-				Title("Do you want to code?").
-				Description("docker, direnv, dev tools").
+				Title("Install docker, direnv, and other coding tools?").
+				Description("Claude not included.").
 				Value(&p.Workstation),
 			huh.NewConfirm().
-				Title("Do you want to run virtual machines?").
+				Title("Install stuff for virtual machines?").
 				Description("Windows in a window and such").
 				Value(&p.Virtualisation),
 			huh.NewConfirm().
 				Title("Is this a laptop?").
-				Description("Battery and power tweaks. We guessed already.").
+				Description("Adds battery and power tweaks.").
 				Value(&p.Laptop),
 			huh.NewConfirm().
 				Title("Want an app store?").
-				Description("Install apps by clicking, like on a phone. Discord, OBS and friends.").
+				Description("Download apps without touching the terminal").
 				Value(&p.AppStore),
 			huh.NewConfirm().
 				Title("Run programs downloaded from websites?").
-				Description("AppImages and such. Most things install better the normal way, so usually no.").
+				Description("Usually you don't need this, you can get most things from nixpkgs and the app store.").
 				Value(&p.Binaries),
 		)); err != nil {
 			return err
@@ -250,7 +250,7 @@ func askIdentity(a *Answers) error {
 	if err := form(huh.NewGroup(
 		huh.NewInput().
 			Title("Pick a username").
-			Description("Lowercase, no spaces. This is what you log in with.").
+			Description("Lowercase, no spaces. This is your login.").
 			Validate(func(s string) error {
 				switch {
 				case !usernameRe.MatchString(s):
@@ -434,7 +434,7 @@ func askLocale(a *Answers) error {
 			Value(&kb),
 		huh.NewSelect[string]().
 			Title("Time zone").
-			Description("Guessed from your connection. Type / to search.").
+			Description("Guessed from your connection. Press / to search.").
 			Options(zoneOpts...).
 			Height(8).
 			Value(&a.TimeZone),
@@ -552,15 +552,15 @@ func askDisk(a *Answers) error {
 			huh.NewOption("NUKE THE ENTIRE HARD DRIVE and install there", "nuke"),
 		}
 		if a.Hardware.UEFI {
-			modes = append(modes, huh.NewOption("PLEASE DON'T, I wanna select partitions myself", "manual"))
+			modes = append(modes, huh.NewOption("I want to select where to install", "manual"))
 		}
 		modes = append(modes, huh.NewOption("Open cfdisk (advanced)", "cfdisk"))
 
 		desc := "Dual booting with Windows? Pick the second one."
 		if !a.Hardware.UEFI {
-			desc = "Picking partitions yourself needs a UEFI machine, this one is BIOS."
+			desc = "Picking where to install needs UEFI. Try disabling \"Legacy Boot\" (or CSM) in the BIOS."
 		}
-		if a.Disk.Mode, err = choose("Where do we install?", desc, modes...); err != nil {
+		if a.Disk.Mode, err = choose("Install where?", desc, modes...); err != nil {
 			return err
 		}
 
@@ -601,7 +601,7 @@ func runCfdisk(disks []BlockDev) error {
 	for _, d := range disks {
 		opts = append(opts, huh.NewOption(d.title(), d.Path))
 	}
-	disk, err := choose("Which disk?",
+	disk, err := choose("Choose disk",
 		"cfdisk changes partitions, not what's in them: shrinking one with files on it breaks them.\n"+
 			"Changes happen as soon as you hit Write. Quit leaves the disk alone.", opts...)
 	if err != nil {
@@ -625,14 +625,14 @@ func askNuke(a *Answers, disks []BlockDev) error {
 	}
 
 	var err error
-	if a.Disk.Disk, err = choose("Which disk gets wiped?", "Everything on it will be gone.", opts...); err != nil {
+	if a.Disk.Disk, err = choose("Nuke which disk?", "Everything on it will be deleted.", opts...); err != nil {
 		return err
 	}
 	picked("disk", "wipe "+a.Disk.Disk)
 
 	for _, d := range disks {
 		if d.Path == a.Disk.Disk && d.Size < recommendedGiB*gib {
-			warn("%s is %s, %d GiB is recommended. It might fill up fast.", d.Path, human(d.Size), recommendedGiB)
+			warn("%s is %s, %d GiB+ is recommended. It might fill up fast.", d.Path, human(d.Size), recommendedGiB)
 		}
 	}
 	return nil
@@ -776,7 +776,7 @@ func askManual(a *Answers, disks []BlockDev) error {
 	}
 	p.RootGiB = 0
 	if p.Home, err = chooseOrSkip("home", "Separate /home?",
-		"For people that like their files on their own partition or disk.", homeOpts...); err != nil {
+		"Same as keeping your stuff on D:\\", homeOpts...); err != nil {
 		return err
 	}
 	if p.Home.Action == "split" {
