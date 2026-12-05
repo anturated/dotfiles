@@ -92,7 +92,9 @@ in
     '';
 
     # autologin never unlocks a keyring, so vivaldi would ask for a new keyring password
-    ceirios.packages.vivaldi = mkForce (pkgs.vivaldi.override { commandLineArgs = "--password-store=basic"; });
+    ceirios.packages.vivaldi = mkForce (
+      pkgs.vivaldi.override { commandLineArgs = "--password-store=basic"; }
+    );
 
     # note: vivaldi only reads these on first launch, they have to exist before it
     home.activation.vivaldiFirstRun = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
