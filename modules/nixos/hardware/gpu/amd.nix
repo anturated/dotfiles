@@ -10,7 +10,8 @@ let
   inherit (lib.modules) mkIf;
   inherit (config.ceirios.hardware) cpu gpu busIds;
 
-  useAmd = gpu == "amd" || gpu == "nv-hybrid" && cpu == "amd";
+  isHybrid = gpu == "nv-hybrid";
+  useAmd = gpu == "amd" || isHybrid && cpu == "amd";
   hasBusId = useAmd && busIds.primary != null;
   pciAddr = self.lib.pciAddr busIds.primary;
 in
@@ -21,6 +22,10 @@ in
 
     # enable amdgpu kernel module
     boot.kernelModules = [ "amdgpu" ];
+
+    # force the iGPU to load first so we're not guessing
+    # monitor connector names
+    hardware.amdgpu.initrd.enable = isHybrid;
 
     # enables AMDVLK & OpenCL support
     hardware.graphics.extraPackages = [

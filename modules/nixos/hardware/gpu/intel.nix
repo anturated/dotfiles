@@ -9,10 +9,14 @@
 
 let
   inherit (lib.modules) mkIf;
+  inherit (lib.lists) optionals;
+  inherit (lib.strings) versionAtLeast;
   inherit (lib.attrsets) attrValues;
   inherit (config.ceirios.hardware) cpu gpu busIds;
+  inherit (config.boot.kernelPackages) kernel;
 
-  useIntel = gpu == "intel" || gpu == "nv-hybrid" && cpu == "intel";
+  isHybrid = gpu == "nv-hybrid";
+  useIntel = gpu == "intel" || isHybrid && cpu == "intel";
   hasBusId = useIntel && busIds.primary != null;
   pciAddr = self.lib.pciAddr busIds.primary;
 in
@@ -20,6 +24,13 @@ in
   config = mkIf useIntel {
     # we enable modesetting since this is recomeneded for intel gpus
     services.xserver.videoDrivers = [ "modesetting" ];
+
+    # force the iGPU to load first.
+    # xe is linux 6.8+ and lunar lake+.
+    # i915 and xe never claim the same gpu by default, so we can just load both.
+    boot.initrd.kernelModules = mkIf isHybrid (
+      [ "i915" ] ++ optionals (versionAtLeast kernel.version "6.8") [ "xe" ]
+    );
 
     # if we have a "Broadwell" or later gpu
     # we only bother installing the media driver
