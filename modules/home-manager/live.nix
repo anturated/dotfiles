@@ -22,6 +22,7 @@ let
 
   # vivaldi's welcome questionnaire (import tabs, theme, layout...) has no place on a live system.
   # note: these are the keys a finished setup leaves behind, browser.has_seen_welcome_page alone doesn't do it
+  # this helped a bit: https://forum.vivaldi.net/topic/58205/vivaldi-welcome-page-continues-to-display-after-first-run/7
   vivaldiPrefs = pkgs.writeText "vivaldi-preferences" (
     builtins.toJSON {
       vivaldi = {
