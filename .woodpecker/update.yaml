@@ -32,6 +32,8 @@ steps:
           http-connections = 128
           max-substitution-jobs = 128
         "
+      # what the binary cache is missing before the bump, check compares against it
+      - nix shell --inputs-from . nixpkgs#jq -c bash .woodpecker/uncached.sh > .ci-uncached-before
       - |
         nix flake update \
         --commit-lock-file \
@@ -54,6 +56,15 @@ steps:
           max-substitution-jobs = 128
         "
       - nix flake check --show-trace
+      # new cache misses (was fine, now hydra fail or not compiled yet)
+      - nix shell --inputs-from . nixpkgs#jq -c bash .woodpecker/uncached.sh > .ci-uncached-after
+      - comm -13 .ci-uncached-before .ci-uncached-after > .ci-uncached-new
+      - |
+        if [ -s .ci-uncached-new ]; then
+          echo "not in the binary cache anymore:"
+          cat .ci-uncached-new
+          exit 1
+        fi
 
   - name: merge
     image: nixos/nix
@@ -76,13 +87,20 @@ steps:
     when:
       status: [failure]
     commands:
+      # cache miss list as MD
+      # escape newlines for json
+      - |
+        UNCACHED=""
+        if [ -s .ci-uncached-new ]; then
+          UNCACHED="\\n\\nNot in the binary cache:\\n$(sed 's/^/- /' .ci-uncached-new | awk '{printf "%s\\n", $$0}')"
+        fi
       - |
         cat > /tmp/pr.json <<EOF
         {
           "head": "pill-flake-update",
           "base": "${CI_REPO_DEFAULT_BRANCH}",
           "title": "flake: bump (auto)",
-          "body": "[CHECKS FAILED](${CI_PIPELINE_URL})"
+          "body": "[CHECKS FAILED](${CI_PIPELINE_URL})$${UNCACHED}"
         }
         EOF
       - |
