@@ -43,6 +43,42 @@ const userTmpl = `{
 }
 `
 
+// the rebuild half of my justfile. note: not a template, just uses {{ }} too
+const justfile = `flake := justfile_directory()
+
+[private]
+[no-exit-message]
+builder action *args:
+  #!/usr/bin/env bash
+  set -euo pipefail
+  nixos-rebuild {{ action }} \
+    --flake {{ flake }} \
+    --log-format internal-json \
+    --no-reexec \
+    --sudo \
+    {{ args }} \
+    |& nom --json
+
+alias rb := rebuild
+
+# rebuild and switch
+[no-exit-message]
+rebuild *args: (builder "switch" args)
+
+# rebuild, switch on reboot
+[no-exit-message]
+boot *args: (builder "boot" args)
+
+# switch without making it the boot default
+[no-exit-message]
+test *args: (builder "test" args)
+
+# update ceirios (and nixpkgs with it), doesn't rebuild
+[no-exit-message]
+update *inputs:
+  nix flake update {{ inputs }} --flake {{ flake }}
+`
+
 const machineTmpl = `{ ... }:
 
 {
@@ -249,6 +285,7 @@ func render(a *Answers, release string) (map[string]string, error) {
 	if err := add("machines/"+a.Hostname+"/default.nix", machineTmpl, d); err != nil {
 		return nil, err
 	}
+	files["justfile"] = justfile
 
 	return files, nil
 }

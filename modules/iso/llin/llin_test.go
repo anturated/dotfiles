@@ -188,6 +188,9 @@ func TestRender(t *testing.T) {
 	if !strings.Contains(files["users/default.nix"], "./ivan.nix") {
 		t.Errorf("users/default.nix:\n%s", files["users/default.nix"])
 	}
+	if !strings.Contains(files["justfile"], `nixos-rebuild {{ action }}`) {
+		t.Errorf("justfile:\n%s", files["justfile"])
+	}
 }
 
 func TestFlakeInput(t *testing.T) {
