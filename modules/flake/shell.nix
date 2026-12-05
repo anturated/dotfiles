@@ -4,6 +4,8 @@
   gitMinimal,
   sops,
   nix-output-monitor,
+  go,
+  gopls,
 }:
 
 mkShellNoCC {
@@ -14,6 +16,10 @@ mkShellNoCC {
     just
     gitMinimal
     sops
+
+    # go stuff (for llin)
+    go
+    gopls
 
     nix-output-monitor # for just rebuild and all that
   ];
