@@ -51,15 +51,6 @@ let
   };
 in
 {
+  # the tty1 autostart is in tty.nix, the graphical iso opens llin in a terminal instead
   environment.systemPackages = [ llin ];
-
-  # start the installer on the first tty, other ttys and ssh get a normal shell
-  environment.loginShellInit = ''
-    if [ "$(tty)" = /dev/tty1 ] && [ -z "$LLIN_STARTED" ]; then
-      export LLIN_STARTED=1
-      llin
-    fi
-  '';
-
-  services.getty.helpLine = "Run `llin` to (re)start the installer.";
 }
