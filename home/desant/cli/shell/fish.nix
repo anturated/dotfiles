@@ -123,9 +123,6 @@ in
       lT = "eza -aT --color=always --group-directories-first --icons=always";
       "l." = ''eza -a | grep -e "^\."'';
 
-      # Networking
-      refreshwifi = "nmcli device wifi rescan";
-
       # grep / color wrappers
       grep = "grep --color=auto";
       fgrep = "fgrep --color=auto";
