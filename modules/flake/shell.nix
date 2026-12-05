@@ -4,7 +4,6 @@
   gitMinimal,
   sops,
   nix-output-monitor,
-  ffmpeg,
 }:
 
 mkShellNoCC {
@@ -17,7 +16,6 @@ mkShellNoCC {
     sops
 
     nix-output-monitor # for just rebuild and all that
-    ffmpeg # for just gif
   ];
 
   env.DIRENV_LOG_FORMAT = "";
