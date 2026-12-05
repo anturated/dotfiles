@@ -22,9 +22,15 @@ steps:
           http-connections = 128
           max-substitution-jobs = 128
         "
-      - nix build -L .#nixosConfigurations.saeth.config.system.build.isoImage
-      # nix store gets nuked
-      - cp ./result/iso/*.iso ./
+      # clear store between builds assuming we don't have a lot of disk to work with
+      # still needs just under 20GB if i'm counting right
+      - |
+        for image in saeth syllwr; do
+          nix build -L .#nixosConfigurations.$${image}.config.system.build.isoImage
+          cp ./result/iso/*.iso ./
+          rm result
+          nix-collect-garbage
+        done
 
   - name: release
     depends_on: [build]
@@ -35,7 +41,6 @@ steps:
     commands:
       # setup
       - apk add curl jq
-      - ISO=$(ls *.iso | head -1)
       - SHORT_SHA=$(echo ${CI_COMMIT_SHA} | cut -c1-7)
       # release
       - |
@@ -44,16 +49,18 @@ steps:
           -H "Content-Type: application/json" \
           -d "{
             \"tag_name\": \"ceirios-$${SHORT_SHA}\",
-            \"body\": \"Only 3 isos stay alive at the same time, the rest gets nuked.\",
+            \"body\": \"**saeth** is TTY (text) only, **syllwr** has some graphics. Both have the same installer, pick one. Older builds get nuked, I don't have that much disk space.\",
             \"target_commitish\": \"${CI_COMMIT_SHA}\"
           }")
       # grab id
       - RELEASE_ID=$(echo "$${RELEASE}" | jq -r '.id')
-      # add iso
+      # add isos
       - |
-        curl -sS --fail-with-body -X POST "https://git.anturated.dev/api/v1/repos/${CI_REPO}/releases/$${RELEASE_ID}/assets?name=$${ISO}" \
-          -H "Authorization: token $${FORGEJO_TOKEN}" \
-          -F "attachment=@$${ISO}"
+        for iso in *.iso; do
+          curl -sS --fail-with-body -X POST "https://git.anturated.dev/api/v1/repos/${CI_REPO}/releases/$${RELEASE_ID}/assets?name=$${iso}" \
+            -H "Authorization: token $${FORGEJO_TOKEN}" \
+            -F "attachment=@$${iso}"
+        done
       # add pipeline
       - |
         curl -sf -X POST "https://git.anturated.dev/api/v1/repos/${CI_REPO}/releases/$${RELEASE_ID}/assets?name=pipeline" \
@@ -68,11 +75,11 @@ steps:
         from_secret: PILL_TOKEN
     commands:
       - apk add curl jq
-      # keep latest 3 ceirios-* releases, delete the rest
+      # keep the latest ceirios-* release, delete the rest
       - |
         curl -sf "https://git.anturated.dev/api/v1/repos/${CI_REPO}/releases?limit=50" \
           -H "Authorization: token $${FORGEJO_TOKEN}" \
-          | jq -r '[.[] | select(.tag_name | startswith("ceirios-"))] | sort_by(.created_at) | reverse | .[3:] | .[] | "\(.id) \(.tag_name)"' \
+          | jq -r '[.[] | select(.tag_name | startswith("ceirios-"))] | sort_by(.created_at) | reverse | .[1:] | .[] | "\(.id) \(.tag_name)"' \
           | while read id tag; do
               echo "deleting release $id ($tag)"
               curl -sf -X DELETE "https://git.anturated.dev/api/v1/repos/${CI_REPO}/releases/$id" \
