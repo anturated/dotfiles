@@ -235,11 +235,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795219363,
-        "narHash": "sha256-kGjdHwizUs88m898Wg4B5NCd0WDiuJJsP4LR+IFctik=",
+        "lastModified": 1796845568,
+        "narHash": "sha256-nm7uFZ+MlsaRIOz3e2KJd23crcAlw3TDbPH+kcFRFFQ=",
         "ref": "refs/heads/master",
-        "rev": "3906fb13012323b3403b0d25d520a5b1da15726f",
-        "revCount": 2,
+        "rev": "1e7d1bfa572f7eb82e4b787f6ddb93f68bed402e",
+        "revCount": 5,
         "type": "git",
         "url": "https://git.anturated.dev/anturated/wfniche"
       },
