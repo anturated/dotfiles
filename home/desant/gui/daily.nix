@@ -17,7 +17,6 @@ in
     (mkIf (!live.enable) {
       inherit (pkgs)
         telegram-desktop
-        libreoffice
         signal-desktop
         element-desktop
         ;
