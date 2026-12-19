@@ -5,7 +5,7 @@ set -euo pipefail
 for host in $(nix eval --raw .#nixosConfigurations --apply 'x: toString (builtins.attrNames x)'); do
   drvs=$(
     nix build --dry-run ".#nixosConfigurations.$host.config.system.build.toplevel" 2>&1 |
-      sed -n '/will be built:$/,/^[^ ]/{/^  \//p}'
+      grep -E '^  /nix/store/.+\.drv$' || true
   )
   [[ -z $drvs ]] && continue
 
