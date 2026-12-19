@@ -10,6 +10,9 @@ let
   cfg = config.ceirios.services.forgejo;
   rdomain = config.networking.domain;
 
+  # shortcut to change the slogan here and there
+  slogan = "eoulgh";
+
   inherit (lib.modules) mkIf mkForce;
   inherit (lib.lists) singleton head;
   inherit (self.lib) mkServiceOption mkSecret;
@@ -84,7 +87,7 @@ in
 
           DEFAULT = {
             APP_NAME = "Gefail"; # welsh for "forge"
-            APP_SLOGAN = "The place where things get forged";
+            APP_SLOGAN = slogan;
             APP_DISPLAY_NAME_FORMAT = "{APP_NAME}";
           };
 
@@ -98,7 +101,7 @@ in
 
           "ui.meta" = {
             AUTHOR = "Desant";
-            DESCRIPTION = "The place where things get forged";
+            DESCRIPTION = slogan;
             KEYWORDS = "git,self-hosted,gitea,forge,forgejo,gefail,anturated,desant,open-source,nix,nixos";
           };
 
