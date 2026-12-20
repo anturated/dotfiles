@@ -15,6 +15,7 @@ for host in $(nix eval --raw .#nixosConfigurations --apply 'x: toString (builtin
     jq -r --arg host "$host" '
       (.derivations // .) | .[]
       | select(.outputs.out.hash == null) # downloads, not builds
-      | select(.env.pname != null) # assume stuff without pname never gets cached
-      | "\($host) \(.env.pname)"'
+      | (.env.pname // .structuredAttrs.pname) as $pname
+      | select($pname != null) # assume stuff without pname never gets cached
+      | "\($host) \($pname)"'
 done | sort -u
