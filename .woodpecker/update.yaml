@@ -38,10 +38,8 @@ steps:
         nix flake update \
         --commit-lock-file \
         --commit-lockfile-summary "flake: bump (auto)"
-      # check diff push
+      # check diff
       - git diff --quiet $BEFORE HEAD && touch .ci-no-changes || true
-      - test -f .ci-no-changes && exit 0 || true
-      - git push -f -u origin pill-flake-update
 
   - name: check
     image: nixos/nix
@@ -80,13 +78,24 @@ steps:
       - git push origin --delete pill-flake-update || true
 
   - name: pr
-    image: alpine/curl
+    image: alpine
     environment:
       FORGEJO_TOKEN:
         from_secret: PILL_TOKEN
     when:
       status: [failure]
     commands:
+      # note: push ONLY if we failed and something changed.
+      # otherwise it runs a check on the new branch and chokes the ongoing update
+      - apk add git curl
+      # skip if no commit
+      - |
+        if [ "$(git rev-list --count ${CI_COMMIT_SHA}..pill-flake-update 2> /dev/null || echo 0)" = 0 ]; then
+          echo "no commit - no pr"
+          exit 0
+        fi
+      # push
+      - git push -f -u origin pill-flake-update
       # cache miss list as MD
       # escape newlines for json
       - |
