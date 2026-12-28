@@ -86,11 +86,11 @@
         "ts-nix-numtide": "ts-nix-numtide"
       },
       "locked": {
-        "lastModified": 1797757772,
-        "narHash": "sha256-91ASW+DpuPXEVaE2MJzxUEh6hDJlpLr57/jsncYn36g=",
+        "lastModified": 1798461381,
+        "narHash": "sha256-XU/gujywV4euyqfB9T1GuIC/10b50FR5ELK2L2rrtUU=",
         "ref": "refs/heads/master",
-        "rev": "ed15463897939e9d171340a45396b2b347295a17",
-        "revCount": 216,
+        "rev": "18cc6a39ad933b935da18b2f079ede1db968a7ee",
+        "revCount": 219,
         "type": "git",
         "url": "https://git.anturated.dev/anturated/newydd"
       },
