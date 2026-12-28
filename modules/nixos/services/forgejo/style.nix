@@ -29,7 +29,10 @@ let
       hash = "sha256-58GPpaIT/En3FziL/un5foZPMT1BUt1oFM2PHSfOcMQ=";
     };
 
-    gefail = ./custom/theme.css;
+    gefail = pkgs.fetchurl {
+      url = "https://git.anturated.dev/anturated/gefail-themes/releases/download/latest/theme-gefail.css";
+      hash = "sha256-SxDB9cOn4z3acOEl3r0nZa8z+ZYmo9rBP/kTKCS7YRo=";
+    };
   };
 in
 {
