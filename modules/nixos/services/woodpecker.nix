@@ -19,7 +19,7 @@ let
   # only themes the dark mode, light stays stock
   theme = pkgs.fetchurl {
     url = "https://git.anturated.dev/anturated/gefail-themes/releases/download/latest/woodpecker-gefail.css";
-    hash = "sha256-7/zdOcmghnIspM2s6ZBrkA9xGbK/3wW9r1Cpbedk+7g=";
+    hash = "sha256-r3q0NIfHAt6RJX3zSZD0FKD7oz+3OV/frgCnVRBPX6A=";
   };
 
   inherit (lib.modules) mkIf;
