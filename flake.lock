@@ -7,11 +7,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797548453,
-        "narHash": "sha256-DdJZEtpPwSwrl3DfJqFP9sE2jAhowBhlHxGHyxZ47s8=",
+        "lastModified": 1798585268,
+        "narHash": "sha256-xPU2CJsqNZf6YeGeobX2Ng57Hcpnc4f/772STGsW+oU=",
         "ref": "refs/heads/master",
-        "rev": "e17ae5f82a17008c9ddbd5e9f9422cf8fa284148",
-        "revCount": 161,
+        "rev": "6efb39108837d0ec416992a4d29229a87a5a08a3",
+        "revCount": 164,
         "type": "git",
         "url": "https://git.anturated.dev/anturated/website"
       },
@@ -45,11 +45,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798081427,
-        "narHash": "sha256-jG8yArUAT/y+3AZhlIkb5jQvKiLwk5zS7Osvq5U5FvY=",
+        "lastModified": 1798573129,
+        "narHash": "sha256-+akzL40jdH0rJhOE1eeWabsnyaHXvb7yHxktn0v2xb4=",
         "owner": "nix-community",
         "repo": "home-manager",
-        "rev": "46141248e1f027240150fe3c140c25ec66523efa",
+        "rev": "20766afc95ef131102f8711d0f8f3b36afcb716d",
         "type": "github"
       },
       "original": {
@@ -65,11 +65,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798478533,
-        "narHash": "sha256-KgzOLMkLWZ3hk5fVChTsbQrlEFM98+k4mjvojDsFYfk=",
+        "lastModified": 1798491629,
+        "narHash": "sha256-twiSPEgvs9kV+FHxA053kI67ZINuDKI3vHKDxx9n4uE=",
         "ref": "refs/heads/master",
-        "rev": "64074e7c39193c940ad3522357add50c7765d1a4",
-        "revCount": 88,
+        "rev": "e39b23a5a2bd644eb339f7aa32a71898803e58d4",
+        "revCount": 90,
         "type": "git",
         "url": "https://git.anturated.dev/anturated/ifori"
       },
@@ -86,11 +86,11 @@
         "ts-nix-numtide": "ts-nix-numtide"
       },
       "locked": {
-        "lastModified": 1798461381,
-        "narHash": "sha256-XU/gujywV4euyqfB9T1GuIC/10b50FR5ELK2L2rrtUU=",
+        "lastModified": 1798585268,
+        "narHash": "sha256-NhLOu/PCENXDtX6s8Q1n8L7jdAWeYuHuo+qnZBeAc+0=",
         "ref": "refs/heads/master",
-        "rev": "18cc6a39ad933b935da18b2f079ede1db968a7ee",
-        "revCount": 219,
+        "rev": "0a77f92071a0a4bcb5f4a9b81b9f493039987087",
+        "revCount": 220,
         "type": "git",
         "url": "https://git.anturated.dev/anturated/newydd"
       },
@@ -106,11 +106,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797756384,
-        "narHash": "sha256-Bv8nKtl0ILD7Eat593E3jH4DOqHkiimDMb+G9YbQN5A=",
+        "lastModified": 1798363846,
+        "narHash": "sha256-m4/Px/hEb88eB3JI6fzZzzCkZIYVeFSjzyUIBO4HjLU=",
         "owner": "nix-community",
         "repo": "nix-index-database",
-        "rev": "4894db370ace3c3b695b176365a012301beff053",
+        "rev": "ba314c10f17fbbf1c07e3138c057b65af9d373cb",
         "type": "github"
       },
       "original": {
@@ -121,11 +121,11 @@
     },
     "nixpkgs": {
       "locked": {
-        "lastModified": 1797493581,
-        "narHash": "sha256-HMxPvn+E8xe2pPmMSAfY5wTMsLiTMo8adcwFCTZ0T9A=",
+        "lastModified": 1798438598,
+        "narHash": "sha256-qbAXRZVJl54Pgk4ol2w2Ka0a+jkJB8TfFTIQmeBt7Vc=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "1e69be93f90631933f1b6cb823bc985c152d2575",
+        "rev": "f4b8fa8a823ecf1d03837dc35ddc407cd65b441e",
         "type": "github"
       },
       "original": {
