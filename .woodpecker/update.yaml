@@ -65,17 +65,18 @@ steps:
         fi
 
   - name: merge
-    image: nixos/nix
+    image: alpine
+    environment:
+      FORGEJO_TOKEN:
+        from_secret: PILL_TOKEN
     when:
       status: [success]
     commands:
       # skip if no changes
       - test -f .ci-no-changes && exit 0 || true
-      # merge
-      - git checkout ${CI_REPO_DEFAULT_BRANCH}
-      - git merge --ff pill-flake-update
-      - git push -u origin ${CI_REPO_DEFAULT_BRANCH}
-      - git push origin --delete pill-flake-update || true
+      - apk add bash git curl jq
+      # merge through the open pr (cosmetic "merged" text)
+      - bash .woodpecker/pr.sh merge
 
   - name: pr
     image: alpine
@@ -85,36 +86,5 @@ steps:
     when:
       status: [failure]
     commands:
-      # note: push ONLY if we failed and something changed.
-      # otherwise it runs a check on the new branch and chokes the ongoing update
-      - apk add git curl
-      # skip if no commit
-      - |
-        if [ "$(git rev-list --count ${CI_COMMIT_SHA}..pill-flake-update 2> /dev/null || echo 0)" = 0 ]; then
-          echo "no commit - no pr"
-          exit 0
-        fi
-      # push
-      - git push -f -u origin pill-flake-update
-      # cache miss list as MD
-      # escape newlines for json
-      - |
-        UNCACHED=""
-        if [ -s .ci-uncached-new ]; then
-          UNCACHED="\\n\\nNot in the binary cache:\\n$(sed 's/^/- /' .ci-uncached-new | awk '{printf "%s\\n", $$0}')"
-        fi
-      - |
-        cat > /tmp/pr.json <<EOF
-        {
-          "head": "pill-flake-update",
-          "base": "${CI_REPO_DEFAULT_BRANCH}",
-          "title": "flake: bump (auto)",
-          "body": "[CHECKS FAILED](${CI_PIPELINE_URL})$${UNCACHED}"
-        }
-        EOF
-      - |
-        curl -sS -o /dev/stderr -w "%{http_code}\n" -X POST \
-          -H "Authorization: token $${FORGEJO_TOKEN}" \
-          -H "Content-Type: application/json" \
-          "https://git.anturated.dev/api/v1/repos/${CI_REPO}/pulls" \
-          -d @/tmp/pr.json
+      - apk add bash git curl jq
+      - bash .woodpecker/pr.sh fail
