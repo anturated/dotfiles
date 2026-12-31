@@ -183,9 +183,6 @@ in
             USER = "git@${rdomain}";
           };
         };
-
-        # backup
-        dump.enable = false;
       };
 
       openssh.settings.UsePAM = mkForce true;
