@@ -7,11 +7,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798585268,
-        "narHash": "sha256-xPU2CJsqNZf6YeGeobX2Ng57Hcpnc4f/772STGsW+oU=",
+        "lastModified": 1798758075,
+        "narHash": "sha256-W++zJ0SjNAFHpN0fLy19Zr1eqqrk5Af15ZdtdJJ3wfs=",
         "ref": "refs/heads/master",
-        "rev": "6efb39108837d0ec416992a4d29229a87a5a08a3",
-        "revCount": 164,
+        "rev": "402733e58e5a0eab27e734861cb900ad534dcba1",
+        "revCount": 166,
         "type": "git",
         "url": "https://git.anturated.dev/anturated/website"
       },
@@ -45,11 +45,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798573129,
-        "narHash": "sha256-+akzL40jdH0rJhOE1eeWabsnyaHXvb7yHxktn0v2xb4=",
+        "lastModified": 1798734104,
+        "narHash": "sha256-EBfOTNraBMMW7TN1BMB571D4r5aC3E7eRLOfl+CaSck=",
         "owner": "nix-community",
         "repo": "home-manager",
-        "rev": "20766afc95ef131102f8711d0f8f3b36afcb716d",
+        "rev": "74d075d0d6b249101f52b7c9c2ad9f3967442931",
         "type": "github"
       },
       "original": {
@@ -86,11 +86,11 @@
         "ts-nix-numtide": "ts-nix-numtide"
       },
       "locked": {
-        "lastModified": 1798585268,
-        "narHash": "sha256-NhLOu/PCENXDtX6s8Q1n8L7jdAWeYuHuo+qnZBeAc+0=",
+        "lastModified": 1798758073,
+        "narHash": "sha256-f3j9YCocw1LHuO7IwoO/jxKTUf7+aJOalKu4/eWjpuQ=",
         "ref": "refs/heads/master",
-        "rev": "0a77f92071a0a4bcb5f4a9b81b9f493039987087",
-        "revCount": 220,
+        "rev": "4b893845f5ea3e0c2546a70fbe3b0e63788ae7e9",
+        "revCount": 222,
         "type": "git",
         "url": "https://git.anturated.dev/anturated/newydd"
       },
@@ -121,11 +121,11 @@
     },
     "nixpkgs": {
       "locked": {
-        "lastModified": 1798438598,
-        "narHash": "sha256-qbAXRZVJl54Pgk4ol2w2Ka0a+jkJB8TfFTIQmeBt7Vc=",
+        "lastModified": 1798699736,
+        "narHash": "sha256-xQAWkXG5n1Reh5VymMyQsbUHhemRqeKTVYo7jw7jr1o=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "f4b8fa8a823ecf1d03837dc35ddc407cd65b441e",
+        "rev": "2996381a2e5e795cb45c4fa0d24255d4684a71f1",
         "type": "github"
       },
       "original": {
