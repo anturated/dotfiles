@@ -71,8 +71,6 @@ in
       };
 
       hierarchySeparator = "/";
-      # HACK: i should probably adress this
-      assertions.dnsResolver = false;
       fqdn = cfg.domain;
       x509.useACMEHost = cfg.domain;
       domains = [ rdomain ];
@@ -154,6 +152,10 @@ in
         fallback = false;
       };
     };
+
+    # note: since some version mailserver.dnsResolver doesn't work
+    # also spamhaus refuses dnsbl lookups via public resolvers so we do this
+    ceirios.networking.unbound.enable = true;
 
     services = mkMerge [
       {

@@ -7,6 +7,7 @@
     ./openssh.nix
     ./systemd.nix
     ./stevenblack.nix
+    ./unbound.nix
   ];
 
   # set in mkHost to avoid duplication
