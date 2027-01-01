@@ -5,6 +5,7 @@ let
   inherit (lib.lists) optionals;
   inherit (lib.options) mkEnableOption;
   inherit (config.ceirios.profiles) virtualisation;
+  inherit (config.ceirios.hardware) cpu;
 
   cfg = config.ceirios.system;
   bootCfg = config.ceirios.boot;
@@ -67,9 +68,6 @@ in
     # auto means kernel will automatically decide the pti state
     "pti=auto" # on || off
 
-    # disable the intel_idle (it stinks anyway) driver and use acpi_idle instead
-    "idle=nomwait"
-
     # disable usb autosuspend
     "usbcore.autosuspend=-1"
 
@@ -109,5 +107,10 @@ in
   ++ optionals virtualisation.enable [
     # enable IOMMU for devices used in passthrough and provide better host performance
     "iommu=pt"
+  ]
+  ++ optionals (cpu == "intel") [
+    # disable the intel_idle (it stinks anyway) driver and use acpi_idle instead
+    # on AMD this results in worse power efficiency when idle so do it for intel only
+    "idle=nomwait"
   ];
 }
