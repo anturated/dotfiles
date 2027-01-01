@@ -39,9 +39,7 @@ in
     # that is recoverable. This will make it unrecoverable, and therefore safe to those attacks
     "oops=panic"
 
-    # FIXME: the two options below don't let me boot because of some systemd signatures issue
-    # that i don't have the time to dive into. so i commented them, but it sould be nice
-    # to have it some day
+    # note: these 2 are broken since 7.3, nixos doesn't support lockdown (nixpkgs#578910)
 
     # only allow signed modules
     # "module.sig_enforce=1"
