@@ -33,7 +33,7 @@ let
   };
 
   mkWellKnown = data: ''
-    add_header Content-Type application/json;
+    default_type application/json;
     add_header Access-Control-Allow-Origin *;
     add_header 'Referrer-Policy' 'origin-when-cross-origin';
     add_header X-Frame-Options DENY;
