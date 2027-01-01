@@ -61,9 +61,11 @@ hl.config({
     disable_splash_rendering = true,
   },
 
-  -- this feels better, i can't really describe it
+  -- note: 1 felt better but 0 fixes the cursor showing on screenshots
+  -- becasue 0 puts it on its own plane and stuff can just ignore it
+  -- and with 1 it just sits where everything else is.
   cursor = {
-    no_hardware_cursors = 1,
+    no_hardware_cursors = 0,
   },
 })
 
