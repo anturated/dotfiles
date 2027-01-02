@@ -40,7 +40,7 @@ in
         port = cfg.livekitPort;
         bind_addresses = [ cfg.host ];
         rtc = {
-          tcp_port = cfg.livekitPort;
+          tcp_port = cfg.livekitRtcPort;
           port_range_start = cfg.rtcPortMin;
           port_range_end = cfg.rtcPortMax;
           use_external_ip = true;

@@ -25,6 +25,9 @@ in
     port = 3003;
 
     dnsPort = mkPortOption 853;
+
+    # 53 is taken by unbound as it turns out
+    plainDnsPort = mkPortOption 5300;
   };
 
   config = mkIf cfg.enable {
@@ -44,6 +47,8 @@ in
 
         settings = {
           dns = {
+            port = cfg.plainDnsPort;
+
             upstream_dns = [
               "9.9.9.9"
               "149.112.112.112"
