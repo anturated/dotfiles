@@ -23,13 +23,21 @@ in
     # https://github.com/getchoo/borealis/blob/6e5ad4fb14a0de172c64e0d6a9d6f63ed7df88e6/modules/nixos/mixins/nginx.nix#L5
     services.nginx.virtualHosts = mkOption {
       type = attrsOf (
-        submodule (_: {
-          config = {
-            quic = mkDefault true;
-            forceSSL = mkDefault true;
-            enableACME = mkDefault true;
-          };
-        })
+        submodule (
+          { config, ... }:
+          {
+            config = {
+              quic = mkDefault true;
+              forceSSL = mkDefault true;
+              enableACME = mkDefault true;
+
+              # browsers only try http3 after being told it exists
+              extraConfig = mkIf config.quic ''
+                add_header Alt-Svc 'h3=":443"; ma=86400' always;
+              '';
+            };
+          }
+        )
       );
     };
   };
@@ -44,6 +52,9 @@ in
         80
         443
       ];
+
+      # quic
+      networking.firewall.allowedUDPPorts = [ 443 ];
 
       services.nginx = {
         enable = true;
