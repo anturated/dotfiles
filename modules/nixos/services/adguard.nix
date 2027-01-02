@@ -49,11 +49,7 @@ in
           dns = {
             port = cfg.plainDnsPort;
 
-            upstream_dns = [
-              "9.9.9.9"
-              "149.112.112.112"
-            ];
-
+            upstream_dns = [ "127.0.0.1:53" ];
           };
 
           tls = {
