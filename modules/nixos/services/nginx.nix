@@ -50,6 +50,9 @@ in
         statusPage = true; # For monitoring scraping.
 
         commonHttpConfig = ''
+          # make it merge add_headers, without this it drops all extras
+          add_header_inherit merge;
+
           # real_ip_header CF-Connecting-IP;
           add_header 'Referrer-Policy' 'origin-when-cross-origin';
           add_header X-Frame-Options "SAMEORIGIN" always;
