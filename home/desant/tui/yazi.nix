@@ -7,6 +7,9 @@
     # TODO: probably should add the rest of them
     enableFishIntegration = true;
 
+    # shut up warnings
+    shellWrapperName = "y";
+
     keymap = {
 
       mgr.prepend_keymap = [
