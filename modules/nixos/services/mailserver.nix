@@ -49,20 +49,22 @@ in
         path = "/srv/storage/mail/vmail";
       };
 
-      # recieving
-      enableImap = true; # 143 STARTTLS
-      enableImapSsl = true; # 993 TLS
+      listeners = {
+        # recieving
+        imap.enable = true; # 143 STARTTLS
+        imaps.enable = true; # 993 TLS
 
-      # receiving, but lame
-      enablePop3 = false;
-      enablePop3Ssl = false;
+        # receiving, but lame
+        pop3.enable = false;
+        pop3s.enable = false;
 
-      # sending
-      enableSubmission = true; # 587 STARTTLS
-      enableSubmissionSsl = true; # 465 TLS
+        # sending
+        submission.enable = true; # 587 STARTTLS
+        submissions.enable = true; # 465 TLS
 
-      # Enable ManageSieve so that we don't need to change the config to update sieves
-      enableManageSieve = true;
+        # Enable ManageSieve so that we don't need to change the config to update sieves
+        manageSieve.enable = true;
+      };
 
       # DKIM Settings
       dkim = {

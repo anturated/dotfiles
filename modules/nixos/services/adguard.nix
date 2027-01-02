@@ -43,9 +43,11 @@ in
 
     services = {
       adguardhome = {
-        inherit (cfg) enable host port;
+        inherit (cfg) enable;
 
         settings = {
+          http.address = "${cfg.host}:${toString cfg.port}";
+
           dns = {
             port = cfg.plainDnsPort;
 
